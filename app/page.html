@@ -93,7 +93,27 @@
   #status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
   #status.off::before { background: var(--muted); }
   label { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; margin-left: auto; }
-  .table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  /* Shows 20 rows (page.js sets the height); older visits load as it scrolls. */
+  .table-box { position: relative; overflow: auto; overflow-y: scroll; overflow-anchor: none; max-height: 900px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .table-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .table-box thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 0; box-shadow: inset 0 -1px var(--line); }
+  /* One line per visit, so 20 fit on a screen. Clicking a row shows its full text. */
+  .table-box table { font-size: 0.9rem; }
+  .table-box td { padding: 0.35rem 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .table-box .th-btn { padding: 0.55rem 0.7rem; letter-spacing: 0; }
+  .table-box td.where { max-width: 165px; }
+  .table-box td.after { min-width: 0; max-width: 210px; }
+  .table-box td.page { max-width: 170px; }
+  .table-box td.ip { max-width: 190px; }
+  .table-box tr.open td { white-space: normal; overflow-wrap: anywhere; }
+  /* Always visible, including where the system hides scroll bars until you scroll. */
+  .table-box::-webkit-scrollbar { width: 14px; height: 14px; }
+  .table-box::-webkit-scrollbar-track { background: var(--bg); }
+  .table-box::-webkit-scrollbar-thumb { background: #5b7fb5; border: 3px solid var(--bg); border-radius: 999px; min-height: 48px; }
+  .table-box::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  .table-box::-webkit-scrollbar-corner { background: var(--bg); }
+  @supports not selector(::-webkit-scrollbar) { .table-box { scrollbar-color: #5b7fb5 var(--bg); } }
+  #more-note { margin: -0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
   table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
   th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
   th, td { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
@@ -299,7 +319,7 @@
     <button id="clear-all" type="button" hidden>Clear filters and sorting</button>
     <label><input type="checkbox" id="hide-failed"> Hide failed requests (mostly bots)</label>
   </div>
-  <div class="table-box">
+  <div class="table-box" id="table-box" tabindex="0" role="region" aria-label="Visits, newest first. Scroll for older ones.">
     <table>
       <thead>
         <tr><th data-col="ts">Date and time</th><th data-col="ip">IP address</th><th data-col="location">Guessed location</th><th data-col="hacking_me">Hacking Me</th><th data-col="category">Category</th><th data-col="after_what">What it's after</th><th data-col="path">Page</th><th data-col="result">Result</th></tr>
@@ -308,8 +328,8 @@
     </table>
     <div class="empty" id="empty" hidden>No visits match these filters.</div>
   </div>
-  <button id="older" type="button" hidden>Show older visits</button>
-  <footer>Times are in your own time zone. Locations are estimates from each IP address and can be wrong. Hacking Me is an automatic guess: Yes means it looks like an attempt, not that it worked. SSH rows are rejected logins to the server. Usernames are never shown in the table. To protect people's privacy, IP addresses and locations are only shown on rows marked Yes.
+  <p id="more-note" hidden></p>
+  <footer>Click a row to see its full text. Times are in your own time zone. Locations are estimates from each IP address and can be wrong. Hacking Me is an automatic guess: Yes means it looks like an attempt, not that it worked. SSH rows are rejected logins to the server. Usernames are never shown in the table. To protect people's privacy, IP addresses and locations are only shown on rows marked Yes.
     Click an attacker's IP address to see its profile. Profiles use only public records: the network's owner and abuse contact from the internet registries (RDAP), reverse DNS, the Tor exit list and <a href="https://internetdb.shodan.io">Shodan InternetDB</a>. Nothing is sent to the attacker's machine. <a href="https://db-ip.com">IP Geolocation and ASN data by DB-IP</a>.</footer>
 </div>
 

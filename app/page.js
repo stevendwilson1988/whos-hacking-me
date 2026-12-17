@@ -1,15 +1,16 @@
 (() => {
   const VISITS = "/whos-hacking-me/api/visits", FACETS = "/whos-hacking-me/api/facets";
-  const POLL_MS = 3000, PAGE_SIZE = 500;
+  const POLL_MS = 3000, PAGE_SIZE = 500;   // PAGE_SIZE: most new rows one update can add
+  const VISIBLE_ROWS = 20, BATCH = 100;     // rows shown at once, and rows loaded per scroll
   const $ = id => document.getElementById(id);
-  const rows = $("rows"), hideFailed = $("hide-failed"), older = $("older"), statusEl = $("status");
+  const rows = $("rows"), hideFailed = $("hide-failed"), box = $("table-box"), moreNote = $("more-note"), statusEl = $("status");
 
   // { column: { mode: "in" | "not", values: Set } }. "not" with no values means no filter.
   const filters = {};
   let dates = { from: "", to: "" };
   let sort = null;
   let lastId = null, oldest = null, loaded = 0;
-  let generation = 0;
+  let generation = 0, hasOlder = false, loadingOlder = false;
 
   const when = iso => new Date(iso).toLocaleString(undefined, {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit"
@@ -19,7 +20,7 @@
     const tr = document.createElement("tr");
     if (fresh) tr.className = "fresh";
     const cells = [
-      ["when", when(v.ts)], ["ip", v.ip], ["", v.location], ["hacking " + String(v.hacking_me).toLowerCase(), v.hacking_me], ["category", v.category],
+      ["when", when(v.ts)], ["ip", v.ip], ["where", v.location], ["hacking " + String(v.hacking_me).toLowerCase(), v.hacking_me], ["category", v.category],
       ["after", v.after_what], ["page", v.path], ["result" + (v.status >= 400 || v.status === 0 ? "" : " ok"), v.result]
     ];
     for (const [cls, text] of cells) {
@@ -35,6 +36,7 @@
         td.appendChild(btn);
       } else {
         td.textContent = text;
+        if (cls === "where" || cls === "after" || cls === "page") td.title = text;   // may be cut short
       }
       tr.appendChild(td);
     }
@@ -206,14 +208,16 @@
     const gen = ++generation;
     paintHeaders();
     try {
-      const d = await post(VISITS, { ...criteria(), sort, limit: PAGE_SIZE, counts: true });
+      const d = await post(VISITS, { ...criteria(), sort, limit: BATCH, counts: true });
       if (gen !== generation) return;
       rows.replaceChildren(...d.visits.map(v => makeRow(v, false)));
       lastId = d.max_id;
       loaded = d.visits.length;
       oldest = loaded ? d.visits[loaded - 1].id : null;
-      older.hidden = loaded < PAGE_SIZE;
+      hasOlder = loaded === BATCH;
       $("empty").hidden = loaded > 0;
+      box.scrollTop = 0;
+      fitTable();
       showCounts(d);
       setLive(true);
     } catch (e) {
@@ -229,31 +233,63 @@
       if (gen !== generation) return;
       lastId = d.max_id;
       if (!sort && d.visits.length) {
+        // Someone reading further down keeps their place; at the top, new rows push in.
+        const reading = box.scrollTop > 0, before = box.scrollHeight;
         rows.prepend(...d.visits.map(v => makeRow(v, true)));
         loaded += d.visits.length;
         $("empty").hidden = true;
+        if (reading) box.scrollTop += box.scrollHeight - before;
+        fitTable();
       }
       showCounts(d);
       setLive(true);
+      loadOlder();   // picks up again if an earlier load failed at the bottom
     } catch (e) {
       if (gen === generation) setLive(false);
     }
   }
 
-  older.addEventListener("click", async () => {
+  // Make the box exactly as tall as its first 20 rows. Small screens get less, so the page
+  // around the table can still be scrolled.
+  function fitTable() {
+    const next = rows.children[VISIBLE_ROWS];
+    const bar = box.offsetHeight - box.clientHeight;   // borders and any sideways scroll bar
+    const tall = next ? next.offsetTop + bar : 0;
+    const cap = innerWidth <= 700 ? innerHeight * 0.75 : Infinity;
+    box.style.maxHeight = next ? Math.min(tall, cap) + "px" : "none";
+    moreNote.hidden = !next;
+    moreNote.textContent = sort ? "Scroll the table to see more."
+      : "Newest " + VISIBLE_ROWS + " first. Scroll the table to see older visits.";
+  }
+
+  // Load the next rows shortly before the reader reaches the end of the table.
+  async function loadOlder() {
+    if (!hasOlder || loadingOlder || box.scrollHeight - box.scrollTop - box.clientHeight > 900) return;
     const gen = generation;
     const page = sort ? { offset: loaded } : { before: oldest };
+    loadingOlder = true;
     try {
-      const d = await post(VISITS, { ...criteria(), sort, limit: PAGE_SIZE, ...page });
+      const d = await post(VISITS, { ...criteria(), sort, limit: BATCH, ...page });
       if (gen !== generation) return;
       rows.append(...d.visits.map(v => makeRow(v, false)));
       loaded += d.visits.length;
       if (d.visits.length) oldest = d.visits[d.visits.length - 1].id;
-      older.hidden = d.visits.length < PAGE_SIZE;
+      hasOlder = d.visits.length === BATCH;
     } catch (e) {
-      setLive(false);
+      if (gen === generation) setLive(false);
+    } finally {
+      loadingOlder = false;
     }
+  }
+
+  rows.addEventListener("click", e => {
+    const tr = e.target.closest("tr");
+    if (tr && !e.target.closest("button") && !String(getSelection())) tr.classList.toggle("open");
   });
+
+  box.addEventListener("scroll", loadOlder, { passive: true });
+  addEventListener("resize", fitTable);
+  if (document.fonts) document.fonts.ready.then(fitTable);
 
   /* ---------- Excel-style column menus ---------- */
   let pop = null, popButton = null;
