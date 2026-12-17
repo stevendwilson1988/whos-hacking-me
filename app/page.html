@@ -49,6 +49,43 @@
   a { color: var(--ink); }
   .back { color: var(--muted); font-size: 0.9rem; text-decoration: none; }
   .back:hover { color: var(--ink); text-decoration: underline; }
+  /* Link to the Attack Globe: its own artwork, with arcs landing on this server. */
+  .globe-card {
+    position: relative; display: flex; align-items: center; overflow: hidden;
+    min-height: 240px; margin-top: 1.1rem; padding: 1.5rem 2rem;
+    border: 1px solid var(--line); border-radius: 10px; background: #0a182e; text-decoration: none;
+  }
+  .globe-card svg {
+    position: absolute; top: 0; right: 0; width: 70%; height: 100%;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 22%); mask-image: linear-gradient(to right, transparent, #000 22%);
+    transition: transform 0.6s ease-out;
+  }
+  .globe-card path {
+    fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 0.3 1.7; stroke-dashoffset: 0.3;
+    animation: arc 4s linear infinite;
+  }
+  .globe-card .a1 { stroke: #5aa2f0; }
+  .globe-card .a2 { stroke: #ec7a45; }
+  .globe-card .a3 { stroke: #e46b9c; }
+  @keyframes arc { from { stroke-dashoffset: 0.31; } 75%, to { stroke-dashoffset: -1.01; } }
+  .globe-card .ping { fill: none; stroke: #fff; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; animation: ping 1.6s ease-out infinite; }
+  @keyframes ping { from { transform: scale(0.6); opacity: 1; } to { transform: scale(4); opacity: 0; } }
+  .globe-copy { position: relative; display: grid; justify-items: start; gap: 0.35rem; max-width: 19rem; }
+  .globe-copy strong { font: 700 1.7rem/1.2 var(--display); }
+  .globe-go { margin-top: 0.6rem; padding: 0.45rem 1.1rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .globe-card:hover { border-color: var(--accent); }
+  .globe-card:hover svg { transform: scale(1.03); }
+  .globe-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  @media (max-width: 700px) {
+    .globe-card { align-items: flex-start; min-height: 375px; padding: 1.25rem; }
+    .globe-card svg { top: auto; bottom: 0; width: 100%; height: 200px; -webkit-mask-image: linear-gradient(transparent, #000 18%); mask-image: linear-gradient(transparent, #000 18%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .globe-card path { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0.8; }
+    .globe-card .ping { animation: none; }
+    .globe-card svg { transition: none; }
+    .globe-card:hover svg { transform: none; }
+  }
   h1 { font: 700 clamp(1.7rem, 5vw, 2.5rem)/1.2 var(--display); margin: 0.4rem 0 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; align-items: center; color: var(--muted); font-size: 0.95rem; }
   .bar strong { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -191,6 +228,25 @@
   <header>
     <a class="back" href="/">&laquo; back to home</a>
     <h1>Who's hacking scratchbuild.net?</h1>
+    <a class="globe-card" href="/attack-globe/">
+      <svg viewBox="40 95 1280 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <image href="/attack-globe/banner.webp" x="0" y="60" width="1400" height="600"/>
+        <path class="a1" pathLength="1" style="animation-duration:3.6s;animation-delay:0s" d="M990 333Q661 130 333 496"/>
+        <path class="a2" pathLength="1" style="animation-duration:4.4s;animation-delay:-1.3s" d="M1038 332Q685 90 333 496"/>
+        <path class="a3" pathLength="1" style="animation-duration:5.2s;animation-delay:-3.1s" d="M1060 292Q696 60 333 496"/>
+        <path class="a1" pathLength="1" style="animation-duration:4.8s;animation-delay:-2.2s" d="M993 243Q663 70 333 496"/>
+        <path class="a2" pathLength="1" style="animation-duration:4.0s;animation-delay:-2.9s" d="M1055 422Q694 240 333 496"/>
+        <path class="a1" pathLength="1" style="animation-duration:5.6s;animation-delay:-0.7s" d="M1150 370Q741 20 333 496"/>
+        <path class="a3" pathLength="1" style="animation-duration:3.9s;animation-delay:-2.5s" d="M218 376Q275 330 333 496"/>
+        <path class="a1" pathLength="1" style="animation-duration:4.6s;animation-delay:-0.4s" d="M198 440Q265 400 333 496"/>
+        <circle class="ping" cx="333" cy="496" r="9"/>
+      </svg>
+      <span class="globe-copy">
+        <strong>Attack Globe</strong>
+        <span>Replay these attacks as they fly in from around the world.</span>
+        <span class="globe-go">Open the globe</span>
+      </span>
+    </a>
   </header>
   <section class="charts" aria-label="Attack summary">
     <div class="win" role="group" aria-label="Time period for the charts">
