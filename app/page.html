@@ -2,254 +2,272 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Who's hacking scratchbuild.net?</title>
+<meta name="description" content="Every request that hits this server, logged, sorted and mapped, from password guessers to people looking for a stray .env file.">
+<meta name="theme-color" content="#0A182E">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&family=Nunito:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/assets/workbench.css">
 <style>
-  /* Layout: a single live table on the homepage's navy, newest visit first. */
-  *, *::before, *::after { box-sizing: border-box; }
-  :root {
-    --bg: #0a182e;
-    --panel: #11264a;
-    --line: #2a4a7a;
-    --ink: #f3f7fc;
-    --muted: #a9bcd6;
-    --accent: #8ec5ff;      /* UI selection, active sort, focus */
-    --on-accent: #0a182e;   /* text on accent backgrounds */
-    --ok: #6fe3b2;          /* safe/ok results, live dot */
-    --new: rgba(142, 197, 255, 0.20);
-    --stripe: #142c54;
-    --yes: #ff9d94;
-    --maybe: #ffd27a;
-    --series-1: #5aa2f0;
-    --series-2: #ec7a45;
-    --series-3: #2fbf8c;
-    --series-4: #e0a826;
-    --series-5: #e46b9c;
-    --series-6: #c9d3df;
-    --series-7: #a497f2;
-    --series-8: #f07b7b;
-    --other: #647894;
-    --display: "Comfortaa", "Nunito", system-ui, sans-serif;
-    --body: "Nunito", system-ui, sans-serif;
-    color-scheme: dark;
+  /* Page colors beyond the shared blueprint theme (assets/workbench.css). */
+  .theme-blueprint {
+    --yes: #F0844C;       /* Hacking Me: Yes, attacker IPs */
+    --maybe: #E8C547;
+    --ok: #5FD3A6;        /* No, and requests that loaded */
+    --fresh: rgba(125, 178, 247, .18);
+    --stripe: rgba(125, 178, 247, .035);
   }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 16px/1.5 var(--body);
-    padding-block: 2.5rem 3rem;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-  }
-  .wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 1.25rem; }
-  a { color: var(--ink); }
-  .back { color: var(--muted); font-size: 0.9rem; text-decoration: none; }
-  .back:hover { color: var(--ink); text-decoration: underline; }
-  /* Link to the Attack Globe: its own artwork, with arcs landing on this server. */
-  .globe-card {
-    position: relative; display: flex; align-items: center; overflow: hidden;
-    min-height: 240px; margin-top: 1.1rem; padding: 1.5rem 2rem;
-    border: 1px solid var(--line); border-radius: 10px; background: #0a182e; text-decoration: none;
-  }
-  .globe-card svg {
-    position: absolute; top: 0; right: 0; width: 70%; height: 100%;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 22%); mask-image: linear-gradient(to right, transparent, #000 22%);
-    transition: transform 0.6s ease-out;
-  }
-  .globe-card path {
+
+  /* Detail A: the Attack Globe, its own artwork with arcs landing on this server */
+  .globe { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 24px 32px; }
+  .globe-copy { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .globe-copy h2 { margin: 0; font: 700 28px/1.2 var(--display); }
+  .globe-copy p { margin: 0; color: var(--text); }
+  .globe-copy .wb-btn { margin-top: 6px; }
+  .globe-art { flex: 2 1 480px; min-width: 0; position: relative; aspect-ratio: 600 / 233; min-height: 180px; overflow: hidden; border-radius: 3px; background: var(--bg); }
+  .globe-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .globe-art path {
     fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 0.3 1.7; stroke-dashoffset: 0.3;
     animation: arc 4s linear infinite;
   }
-  .globe-card .a1 { stroke: #5aa2f0; }
-  .globe-card .a2 { stroke: #ec7a45; }
-  .globe-card .a3 { stroke: #e46b9c; }
+  .globe-art .a1 { stroke: var(--data-2); }
+  .globe-art .a2 { stroke: var(--data-1); }
+  .globe-art .a3 { stroke: var(--data-5); }
   @keyframes arc { from { stroke-dashoffset: 0.31; } 75%, to { stroke-dashoffset: -1.01; } }
-  .globe-card .ping { fill: none; stroke: #fff; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; animation: ping 1.6s ease-out infinite; }
+  .globe-art .ping { fill: none; stroke: #fff; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; animation: ping 1.6s ease-out infinite; }
   @keyframes ping { from { transform: scale(0.6); opacity: 1; } to { transform: scale(4); opacity: 0; } }
-  .globe-copy { position: relative; display: grid; justify-items: start; gap: 0.35rem; max-width: 19rem; }
-  .globe-copy strong { font: 700 1.7rem/1.2 var(--display); }
-  .globe-go { margin-top: 0.6rem; padding: 0.45rem 1.1rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-  .globe-card:hover { border-color: var(--accent); }
-  .globe-card:hover svg { transform: scale(1.03); }
-  .globe-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  @media (max-width: 700px) {
-    .globe-card { align-items: flex-start; min-height: 375px; padding: 1.25rem; }
-    .globe-card svg { top: auto; bottom: 0; width: 100%; height: 200px; -webkit-mask-image: linear-gradient(transparent, #000 18%); mask-image: linear-gradient(transparent, #000 18%); }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .globe-card path { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0.8; }
-    .globe-card .ping { animation: none; }
-    .globe-card svg { transition: none; }
-    .globe-card:hover svg { transform: none; }
+    .globe-art path { stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0.8; }
   }
-  h1 { font: 700 clamp(1.7rem, 5vw, 2.5rem)/1.2 var(--display); margin: 0.4rem 0 0; }
-  .bar { display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; align-items: center; color: var(--muted); font-size: 0.95rem; }
-  .bar strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-  #status { display: inline-flex; align-items: center; gap: 0.45rem; }
-  #status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-  #status.off::before { background: var(--muted); }
-  label { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; margin-left: auto; }
+
+  /* Charts */
+  .chart { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .canvas-wrap { position: relative; height: 320px; min-width: 0; }
+  .chart figcaption { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 14px; }
+  .chart figcaption span:first-child { color: var(--ink); font-weight: 500; }
+  .asn-table { font-size: 14px; }
+  .asn-table td { padding-top: 8px; padding-bottom: 8px; vertical-align: middle; }
+  .asn-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .asn-table .rank { color: var(--muted); width: 2rem; font: 13px var(--mono); }
+  .asn-table .net { overflow-wrap: anywhere; }
+  .asn-table .net a { font: 13px var(--mono); margin-right: .4rem; }
+
+  /* Detail H: the log */
+  .log-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; color: var(--muted); font-size: 14px; }
+  .log-bar strong { color: var(--ink); font: 500 15px var(--mono); font-variant-numeric: tabular-nums; }
+  .check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-left: auto; cursor: pointer; color: var(--text); }
+  .check input { width: 18px; height: 18px; accent-color: var(--data-2); }
+
   /* Shows 20 rows (page.js sets the height); older visits load as it scrolls. */
-  .table-box { position: relative; overflow: auto; overflow-y: scroll; overflow-anchor: none; max-height: 900px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .table-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .table-box thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 0; box-shadow: inset 0 -1px var(--line); }
-  /* One line per visit, so 20 fit on a screen. Clicking a row shows its full text. */
-  .table-box table { font-size: 0.9rem; }
-  .table-box td { padding: 0.35rem 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .table-box .th-btn { padding: 0.55rem 0.7rem; letter-spacing: 0; }
+  .table-box { position: relative; overflow: auto; overflow-y: scroll; overflow-anchor: none; max-height: 900px; border: 1.5px solid var(--rule); border-radius: 3px; background: var(--bg); }
+  .table-box thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 0; box-shadow: inset 0 -1.5px var(--rule); }
+  .table-box table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .table-box th { padding: 0; text-align: left; white-space: nowrap; font: 500 11px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .table-box td { padding: 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--row); }
+  .table-box tbody tr:last-child td { border-bottom: 0; }
+  .table-box tbody tr:nth-child(even) { background: var(--stripe); }
   .table-box td.where { max-width: 165px; }
-  .table-box td.after { min-width: 0; max-width: 210px; }
-  .table-box td.page { max-width: 170px; }
+  .table-box td.after { min-width: 0; max-width: 220px; }
+  .table-box td.page { max-width: 180px; color: var(--muted); font: 13px var(--mono); }
   .table-box td.ip { max-width: 190px; }
+  .table-box td.when, .table-box td.ip { font: 13px var(--mono); font-variant-numeric: tabular-nums; }
   .table-box tr.open td { white-space: normal; overflow-wrap: anywhere; }
+  .table-box td.hacking { font-weight: 600; }
+  .table-box td.hacking.yes { color: var(--yes); }
+  .table-box td.hacking.maybe { color: var(--maybe); }
+  .table-box td.hacking.no { color: var(--ok); }
+  .table-box td.result { color: var(--muted); }
+  .table-box td.result.ok { color: var(--ok); }
+  .table-box tr.fresh { animation: fresh 3s ease-out; }
+  @keyframes fresh { from { background: var(--fresh); } }
   /* Always visible, including where the system hides scroll bars until you scroll. */
   .table-box::-webkit-scrollbar { width: 14px; height: 14px; }
   .table-box::-webkit-scrollbar-track { background: var(--bg); }
-  .table-box::-webkit-scrollbar-thumb { background: #5b7fb5; border: 3px solid var(--bg); border-radius: 999px; min-height: 48px; }
-  .table-box::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  .table-box::-webkit-scrollbar-thumb { background: var(--rule); border: 3px solid var(--bg); border-radius: 999px; min-height: 48px; }
+  .table-box::-webkit-scrollbar-thumb:hover { background: var(--data-2); }
   .table-box::-webkit-scrollbar-corner { background: var(--bg); }
-  @supports not selector(::-webkit-scrollbar) { .table-box { scrollbar-color: #5b7fb5 var(--bg); } }
-  #more-note { margin: -0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-  th, td { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
-  tbody tr:last-child td { border-bottom: 0; }
-  tbody tr:nth-child(even) { background: var(--stripe); }
-  td.when, td.ip { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.page { max-width: 300px; overflow-wrap: anywhere; color: var(--muted); }
-  td.category { white-space: nowrap; }
-  td.hacking { font-weight: 600; }
-  td.hacking.yes { color: var(--yes); }
-  td.hacking.maybe { color: var(--maybe); }
-  td.hacking.no { color: var(--ok); }
-  td.after { min-width: 220px; }
-  td.result { white-space: nowrap; color: var(--muted); }
-  td.result.ok { color: var(--ok); }
-  tr.fresh { animation: fresh 3s ease-out; }
-  @keyframes fresh { from { background: var(--new); } }
-  th { padding: 0; }
+  @supports not selector(::-webkit-scrollbar) { .table-box { scrollbar-color: var(--rule) var(--bg); } }
   .th-btn {
-    display: flex; align-items: center; gap: 0.35rem;
-    width: 100%; padding: 0.6rem 0.9rem;
+    display: flex; align-items: center; gap: .35rem;
+    width: 100%; min-height: 40px; padding: 0 12px;
     font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
     background: none; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap;
   }
   .th-btn:hover { color: var(--ink); }
-  .th-btn .caret { font-size: 0.7rem; opacity: 0.8; }
-  .th-btn.active { color: var(--accent); }
-  #clear-all { justify-self: auto; padding: 0.25rem 0.8rem; font-size: 0.85rem; }
-  #pop {
-    position: fixed; z-index: 20;
-    width: min(330px, calc(100vw - 32px));
-    max-height: min(480px, calc(100vh - 32px));
-    display: flex; flex-direction: column; gap: 0.6rem;
-    padding: 0.8rem;
-    background: var(--bg);
-    border: 1px solid var(--muted);
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-    font-size: 0.92rem;
-  }
-  #pop .row { display: flex; gap: 0.5rem; }
-  #pop .row > * { flex: 1; min-width: 0; }
-  #pop button { padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 0.85rem; }
-  #pop button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  #pop button:disabled { opacity: 0.45; cursor: not-allowed; }
-  #pop input[type=search], #pop input[type=date] {
-    width: 100%; padding: 0.4rem 0.5rem; font: inherit; color: var(--ink);
-    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-  }
-  #pop .field { display: grid; gap: 0.2rem; color: var(--muted); font-size: 0.82rem; margin: 0; cursor: default; }
-  #pop .list { overflow: auto; flex: 1; min-height: 80px; border: 1px solid var(--line); border-radius: 6px; padding: 0.25rem 0; }
-  #pop .opt { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0; padding: 0.2rem 0.5rem; }
-  #pop .opt:hover { background: var(--panel); }
-  #pop .opt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  #pop .opt small { color: var(--muted); font-variant-numeric: tabular-nums; }
-  #pop .note { color: var(--muted); font-size: 0.78rem; margin: 0; }
-  .charts { display: grid; gap: 0.9rem; }
-  .win { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .win button { justify-self: auto; padding: 0.35rem 0.9rem; }
-  .win button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1rem; }
-  .chart { margin: 0; min-width: 0; display: grid; gap: 0.6rem; align-content: start; padding: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .chart h2 { margin: 0; font: 700 1.05rem/1.3 var(--display); }
-  .canvas-wrap { position: relative; height: 340px; min-width: 0; }
-  .chart figcaption { display: grid; gap: 0.15rem; color: var(--muted); font-size: 0.9rem; }
-  .chart figcaption span:first-child { color: var(--ink); font-weight: 600; }
-  /* Wide screens always show the six cards as two rows of three. */
-  @media (min-width: 1040px) { .chart-grid { grid-template-columns: repeat(3, 1fr); } }
-  .table-wrap { height: 340px; overflow: auto; min-width: 0; }
-  .asn-table { font-size: 0.88rem; }
-  .asn-table th, .asn-table td { padding: 0.38rem 0.5rem; }
-  .asn-table th { font-size: 0.72rem; }
-  .asn-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .asn-table .rank { color: var(--muted); width: 1.5rem; }
-  .asn-table .net { overflow-wrap: anywhere; }
-  .asn-table .net a { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 0.35rem; }
+  .th-btn .caret { font-size: .8em; opacity: .8; }
+  .th-btn.active { color: var(--data-2); }
+  #more-note, .fineprint { margin: 0; color: var(--muted); font-size: 14px; }
+  .fineprint { max-width: 100ch; line-height: 1.6; }
   .empty { padding: 2rem; text-align: center; color: var(--muted); }
-  button {
-    justify-self: center;
-    font: 600 0.9rem var(--body);
-    color: var(--ink);
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 0.5rem 1.2rem;
-    cursor: pointer;
-  }
-  button:hover { border-color: var(--muted); }
-  button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  footer { color: var(--muted); font-size: 0.82rem; }
   .ip-link {
     font: inherit; font-variant-numeric: tabular-nums; color: var(--yes);
-    background: none; border: 0; border-radius: 4px; padding: 0;
+    background: none; border: 0; border-radius: 2px; padding: 0; cursor: pointer;
     text-decoration: underline dotted; text-underline-offset: 3px;
   }
   .ip-link:hover { color: var(--ink); text-decoration-style: solid; }
+  /* Fingers get taller rows and targets; a mouse keeps 20 rows on screen. */
+  @media (pointer: coarse) {
+    .table-box td { padding-top: 12px; padding-bottom: 12px; }
+    .ip-link { min-height: 44px; }
+    .asn-table .net a { display: inline-flex; align-items: center; min-height: 44px; }
+  }
+
+  /* Small buttons in the column menus and profile */
+  .mini {
+    min-height: 44px; padding: 0 14px;
+    font: 500 12px var(--mono); letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink); background: transparent;
+    border: 1.5px solid var(--rule); border-radius: 4px; cursor: pointer;
+  }
+  .mini:hover { background: var(--hover); }
+  .mini.primary { background: var(--seg-on); color: var(--seg-on-ink); border-color: var(--seg-on); }
+  .mini:disabled { opacity: .45; cursor: not-allowed; }
+
+  #pop {
+    position: fixed; z-index: 20;
+    width: min(340px, calc(100vw - 32px));
+    max-height: min(500px, calc(100vh - 32px));
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 12px;
+    background: var(--inset); border: 1.5px solid var(--rule); border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+    font-size: 14px;
+  }
+  #pop .row { display: flex; gap: 8px; }
+  #pop .row > * { flex: 1; min-width: 0; }
+  #pop button { padding: 0 8px; }
+  #pop input[type=search], #pop input[type=date] {
+    width: 100%; min-height: 44px; padding: 0 10px; font: 14px var(--sans); color: var(--ink);
+    background: var(--bg); border: 1.5px solid var(--rule); border-radius: 4px; color-scheme: dark;
+  }
+  #pop .field { display: grid; gap: 4px; color: var(--muted); font: 12px var(--mono); margin: 0; cursor: default; }
+  #pop .list { overflow: auto; flex: 1; min-height: 80px; border: 1px solid var(--row); border-radius: 3px; padding: 4px 0; }
+  #pop .opt { display: flex; gap: 10px; align-items: center; min-height: 36px; margin: 0; padding: 2px 10px; cursor: pointer; }
+  #pop .opt:hover { background: var(--hover); }
+  #pop .opt input { accent-color: var(--data-2); }
+  #pop .opt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #pop .opt small { color: var(--muted); font: 12px var(--mono); }
+  #pop .note { color: var(--muted); font-size: 12px; margin: 0; }
+
   #profile {
-    width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
-    padding: 0; color: var(--ink); background: var(--bg);
-    border: 1px solid var(--muted); border-radius: 12px;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+    width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+    padding: 0; color: var(--ink); background: var(--inset);
+    border: 1.5px solid var(--rule); border-radius: 4px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .55);
+    font: 15px/1.55 var(--sans);
   }
-  #profile::backdrop { background: rgba(4, 10, 22, 0.7); }
+  #profile::backdrop { background: rgba(4, 10, 22, .75); }
   #profile .head {
-    position: sticky; top: 0; display: flex; align-items: center; gap: 1rem;
-    padding: 1rem 1.2rem; background: var(--panel); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; display: flex; align-items: center; gap: 16px;
+    padding: 14px 20px; background: var(--card); border-bottom: 1.5px solid var(--rule);
   }
-  #profile h2 { margin: 0; flex: 1; font: 700 1.2rem/1.3 var(--display); overflow-wrap: anywhere; }
-  #profile h2 small { display: block; color: var(--muted); font: 600 0.75rem var(--body); letter-spacing: 0.06em; text-transform: uppercase; }
-  #profile-close { padding: 0.3rem 0.9rem; }
-  #profile-body { display: grid; gap: 1.2rem; padding: 1.1rem 1.2rem 1.4rem; }
-  #profile h3 { margin: 0 0 0.5rem; font: 700 1rem/1.3 var(--display); }
-  #profile dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 0.35rem 1rem; margin: 0; font-size: 0.92rem; }
+  #profile h2 { margin: 0; flex: 1; font: 700 20px/1.3 var(--display); overflow-wrap: anywhere; }
+  #profile h2 small { display: block; color: var(--muted); font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  #profile-body { display: grid; gap: 20px; padding: 18px 20px 24px; }
+  #profile h3 { margin: 0 0 8px; font: 500 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  #profile dl { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
   #profile dt { color: var(--muted); }
   #profile dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-  #profile .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-  #profile .chips > * { padding: 0.05rem 0.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 0.85rem; }
-  #profile .sub { margin: 0.8rem 0 0.3rem; color: var(--muted); font-size: 0.85rem; }
-  #profile .counted { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; font-size: 0.9rem; }
-  #profile .counted li { display: flex; gap: 0.8rem; justify-content: space-between; }
+  #profile .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #profile .chips > * { padding: 1px 7px; border: 1px solid var(--rule); border-radius: 3px; font: 12px var(--mono); }
+  #profile .sub { margin: 12px 0 4px; color: var(--muted); font: 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  #profile .counted { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 14px; }
+  #profile .counted li { display: flex; gap: 12px; justify-content: space-between; border-bottom: 1px solid var(--row); padding: 3px 0; }
   #profile .counted span { min-width: 0; overflow-wrap: anywhere; }
-  #profile .counted small { color: var(--muted); font-variant-numeric: tabular-nums; }
-  #profile .caveat { margin: 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--maybe); background: var(--panel); font-size: 0.9rem; }
-  #profile .note { margin: 0; color: var(--muted); font-size: 0.85rem; }
-  #profile .report { color: var(--accent); font-weight: 600; }
-  @media (max-width: 480px) { #profile dl { grid-template-columns: 1fr; } #profile dd { margin-bottom: 0.4rem; } }
-  @media (prefers-reduced-motion: reduce) { tr.fresh { animation: none; } }
+  #profile .counted small { color: var(--muted); font: 12px var(--mono); }
+  #profile .caveat { margin: 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--card); font-size: 14px; }
+  #profile .note { margin: 0; color: var(--muted); font-size: 13px; }
+  #profile .report { font-weight: 600; }
+  @media (max-width: 480px) { #profile dl { grid-template-columns: 1fr; } #profile dd { margin-bottom: 6px; } }
 </style>
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <a class="back" href="/">&laquo; back to home</a>
-    <h1>Who's hacking scratchbuild.net?</h1>
-    <a class="globe-card" href="/attack-globe/">
-      <svg viewBox="40 95 1280 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<body class="wb theme-blueprint">
+<a class="wb-skip" href="#main">Skip to content</a>
+<div class="wb-container">
+
+<header class="wb-header">
+  <a class="wb-wordmark" href="/">SCRATCHBUILD.NET</a>
+  <nav class="wb-nav" aria-label="Main">
+    <a href="/whos-hacking-me/" aria-current="page">Attacks</a>
+    <a href="/the-ai-cve-patch-apocalypse/">CVEs</a>
+    <a href="/family-photos/">Photos</a>
+    <a href="/snake/">Snake</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="wb-sheet-wrap" aria-labelledby="page-title">
+  <div class="wb-sheet">
+    <span class="wb-sheet-no" aria-hidden="true">01</span>
+    <div class="wb-sheet-body">
+      <div class="wb-sheet-kicker"><span class="wb-chip wb-chip--live">● Live</span><span class="wb-sheet-ref">BUILD 01 · SHEET 2 OF 5</span></div>
+      <h1 class="wb-sheet-title" id="page-title">Who's hacking scratchbuild.net?</h1>
+      <p class="wb-sheet-desc">Every request that hits this server, logged, sorted and mapped, from password guessers to people looking for a stray .env file.</p>
+      <dl class="wb-spec">
+        <dt>PARTS</dt><dd>SSH and web logs, IP lookups, an attack globe</dd>
+        <dt>READOUT</dt><dd><span data-r="visits">—</span> visits · <span data-r="ips">—</span> IPs · <span data-r="networks">—</span> networks</dd>
+      </dl>
+    </div>
+    <svg class="wb-drawing" viewBox="0 0 260 160" aria-hidden="true">
+      <circle cx="130" cy="80" r="62"/>
+      <ellipse cx="130" cy="80" rx="26" ry="62"/>
+      <ellipse cx="130" cy="80" rx="48" ry="62"/>
+      <ellipse cx="130" cy="80" rx="62" ry="18"/>
+      <path d="M76 52 H184 M76 108 H184"/>
+      <path class="acc" d="M88 112 Q122 6 188 64" stroke-width="2" stroke-dasharray="5 4"/>
+      <circle class="acc-fill" cx="188" cy="64" r="4"/>
+      <circle class="acc-fill" cx="88" cy="112" r="4"/>
+    </svg>
+  </div>
+</section>
+
+<div class="wb-toolbar">
+  <div class="wb-seg" role="group" aria-label="Time period for the readouts and charts">
+    <button type="button" data-window="all" aria-pressed="true">All time</button>
+    <button type="button" data-window="7d" aria-pressed="false">Last 7 days</button>
+    <button type="button" data-window="24h" aria-pressed="false">Last 24 hours</button>
+  </div>
+  <span class="wb-live is-off" id="status" role="status">Connecting</span>
+</div>
+
+<section class="wb-readouts" aria-label="Readouts">
+  <div class="wb-readout">
+    <span class="wb-readout-label">Visits logged</span>
+    <span class="wb-readout-value" data-r="visits">—</span>
+    <span class="wb-readout-sub">People and bots, every request, all time</span>
+  </div>
+  <div class="wb-readout">
+    <span class="wb-readout-label">Attacker IPs</span>
+    <span class="wb-readout-value" id="r-ips">—</span>
+    <span class="wb-readout-sub" id="r-ips-sub">&nbsp;</span>
+  </div>
+  <div class="wb-readout wb-readout--accent">
+    <span class="wb-readout-label">Over the web</span>
+    <span class="wb-readout-value" id="r-web">—</span>
+    <span class="wb-readout-sub" id="r-web-sub">&nbsp;</span>
+  </div>
+  <div class="wb-readout wb-readout--data2">
+    <span class="wb-readout-label">Over SSH</span>
+    <span class="wb-readout-value" id="r-ssh">—</span>
+    <span class="wb-readout-sub" id="r-ssh-sub">&nbsp;</span>
+  </div>
+</section>
+
+<div class="wb-panels">
+
+  <section class="wb-panel globe" aria-labelledby="dA">
+    <div class="globe-copy">
+      <span class="wb-panel-label">Detail A</span>
+      <h2 id="dA">Attack globe</h2>
+      <p>Replay these attacks as they fly in from around the world.</p>
+      <a class="wb-btn" href="/attack-globe/">Open the globe →</a>
+    </div>
+    <div class="globe-art" aria-hidden="true">
+      <svg viewBox="40 95 1280 440" preserveAspectRatio="xMidYMax slice">
         <image href="/attack-globe/banner.webp" x="0" y="60" width="1400" height="600"/>
         <path class="a1" pathLength="1" style="animation-duration:3.6s;animation-delay:0s" d="M990 333Q661 130 333 496"/>
         <path class="a2" pathLength="1" style="animation-duration:4.4s;animation-delay:-1.3s" d="M1038 332Q685 90 333 496"/>
@@ -261,82 +279,109 @@
         <path class="a1" pathLength="1" style="animation-duration:4.6s;animation-delay:-0.4s" d="M198 440Q265 400 333 496"/>
         <circle class="ping" cx="333" cy="496" r="9"/>
       </svg>
-      <span class="globe-copy">
-        <strong>Attack Globe</strong>
-        <span>Replay these attacks as they fly in from around the world.</span>
-        <span class="globe-go">Open the globe</span>
-      </span>
-    </a>
-  </header>
-  <section class="charts" aria-label="Attack summary">
-    <div class="win" role="group" aria-label="Time period for the charts">
-      <button type="button" data-window="all" aria-pressed="true">All time</button>
-      <button type="button" data-window="7d" aria-pressed="false">Last 7 days</button>
-      <button type="button" data-window="24h" aria-pressed="false">Last 24 hours</button>
     </div>
-    <div class="chart-grid">
+  </section>
+
+  <div class="wb-panel-row">
+    <section class="wb-panel" aria-labelledby="dB">
+      <span class="wb-panel-label">Detail B</span>
+      <h2 id="dB">How they try to get into scratchbuild.net</h2>
       <figure class="chart">
-        <h2>How they try to get into scratchbuild.net</h2>
         <div class="canvas-wrap"><canvas id="chart-how" role="img" aria-label="SSH and web attempts"></canvas></div>
         <figcaption id="how-total"></figcaption>
       </figure>
+    </section>
+    <section class="wb-panel" aria-labelledby="dC" style="flex-grow:1.4">
+      <span class="wb-panel-label">Detail C</span>
+      <h2 id="dC">Cloud providers that love hacking scratchbuild.net</h2>
       <figure class="chart">
-        <h2>Cloud Service Providers that love hacking scratchbuild.net</h2>
-        <div class="table-wrap">
-          <table class="asn-table" aria-describedby="asn-total">
-            <thead><tr><th class="rank" scope="col">#</th><th scope="col">Network</th><th class="n" scope="col">IPs</th><th class="n" scope="col">Attempts</th></tr></thead>
+        <div class="wb-scroll">
+          <table class="wb-table asn-table" aria-describedby="asn-total">
+            <thead><tr><th class="rank" scope="col">#</th><th scope="col">Network</th><th class="num" scope="col">IPs</th><th class="num" scope="col">Attempts</th></tr></thead>
             <tbody id="asn-table"></tbody>
           </table>
         </div>
         <figcaption id="asn-total"></figcaption>
       </figure>
+    </section>
+  </div>
+
+  <div class="wb-panel-row">
+    <section class="wb-panel" aria-labelledby="dD">
+      <span class="wb-panel-label">Detail D</span>
+      <h2 id="dD">What they're trying over http</h2>
       <figure class="chart">
-        <h2>What they're trying over http</h2>
         <div class="canvas-wrap"><canvas id="chart-cats" role="img" aria-label="Web attempts by category"></canvas></div>
         <figcaption id="cats-total"></figcaption>
       </figure>
+    </section>
+    <section class="wb-panel" aria-labelledby="dE" style="flex-grow:1.4">
+      <span class="wb-panel-label">Detail E</span>
+      <h2 id="dE">SSH vs. http attacks over time</h2>
       <figure class="chart">
-        <h2>SSH vs. http attacks over time</h2>
         <div class="canvas-wrap"><canvas id="chart-time" role="img" aria-label="SSH and web attempts over time"></canvas></div>
         <figcaption id="time-total"></figcaption>
       </figure>
+    </section>
+  </div>
+
+  <div class="wb-panel-row">
+    <section class="wb-panel" aria-labelledby="dF">
+      <span class="wb-panel-label">Detail F</span>
+      <h2 id="dF">Countries where people love to hack scratchbuild.net</h2>
       <figure class="chart">
-        <h2>Countries where people love to hack scratchbuild.net</h2>
         <div class="canvas-wrap"><canvas id="chart-places" role="img" aria-label="Attempts by country"></canvas></div>
         <figcaption id="places-total"></figcaption>
       </figure>
+    </section>
+    <section class="wb-panel" aria-labelledby="dG">
+      <span class="wb-panel-label">Detail G</span>
+      <h2 id="dG">Fake names they use to ssh into scratchbuild.net</h2>
       <figure class="chart">
-        <h2>Fake names they use to ssh into scratchbuild.net</h2>
         <div class="canvas-wrap"><canvas id="chart-names" role="img" aria-label="Fake names they use to ssh into scratchbuild.net"></canvas></div>
         <figcaption id="names-total"></figcaption>
       </figure>
+    </section>
+  </div>
+
+  <section class="wb-panel" aria-labelledby="dH">
+    <span class="wb-panel-label">Detail H</span>
+    <h2 id="dH">The log, newest first</h2>
+    <div class="log-bar">
+      <span><strong id="total">0</strong> <span id="total-label">visits</span></span>
+      <span><strong id="ips">0</strong> IP addresses</span>
+      <button class="mini" id="clear-all" type="button" hidden>Clear filters and sorting</button>
+      <label class="check"><input type="checkbox" id="hide-failed"> Hide failed requests (mostly bots)</label>
     </div>
+    <div class="table-box" id="table-box" tabindex="0" role="region" aria-label="Visits, newest first. Scroll for older ones.">
+      <table>
+        <thead>
+          <tr><th data-col="ts">Date and time</th><th data-col="ip">IP address</th><th data-col="location">Guessed location</th><th data-col="hacking_me">Hacking Me</th><th data-col="category">Category</th><th data-col="after_what">What it's after</th><th data-col="path">Page</th><th data-col="result">Result</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden>No visits match these filters.</div>
+    </div>
+    <p id="more-note" hidden></p>
+    <p class="fineprint">Click a row to see its full text. Times are in your own time zone. Locations are estimates from each IP address and can be wrong. Hacking Me is an automatic guess: Yes means it looks like an attempt, not that it worked. SSH rows are rejected logins to the server. Usernames are never shown in the table. To protect people's privacy, IP addresses and locations are only shown on rows marked Yes.
+      Click an attacker's IP address to see its profile. Profiles use only public records: the network's owner and abuse contact from the internet registries (RDAP), reverse DNS, the Tor exit list and <a href="https://internetdb.shodan.io">Shodan InternetDB</a>. Nothing is sent to the attacker's machine. <a href="https://db-ip.com">IP Geolocation and ASN data by DB-IP</a>.</p>
   </section>
-  <div class="bar">
-    <span id="status">Connecting</span>
-    <span><strong id="total">0</strong> <span id="total-label">visits</span></span>
-    <span><strong id="ips">0</strong> IP addresses</span>
-    <button id="clear-all" type="button" hidden>Clear filters and sorting</button>
-    <label><input type="checkbox" id="hide-failed"> Hide failed requests (mostly bots)</label>
-  </div>
-  <div class="table-box" id="table-box" tabindex="0" role="region" aria-label="Visits, newest first. Scroll for older ones.">
-    <table>
-      <thead>
-        <tr><th data-col="ts">Date and time</th><th data-col="ip">IP address</th><th data-col="location">Guessed location</th><th data-col="hacking_me">Hacking Me</th><th data-col="category">Category</th><th data-col="after_what">What it's after</th><th data-col="path">Page</th><th data-col="result">Result</th></tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <div class="empty" id="empty" hidden>No visits match these filters.</div>
-  </div>
-  <p id="more-note" hidden></p>
-  <footer>Click a row to see its full text. Times are in your own time zone. Locations are estimates from each IP address and can be wrong. Hacking Me is an automatic guess: Yes means it looks like an attempt, not that it worked. SSH rows are rejected logins to the server. Usernames are never shown in the table. To protect people's privacy, IP addresses and locations are only shown on rows marked Yes.
-    Click an attacker's IP address to see its profile. Profiles use only public records: the network's owner and abuse contact from the internet registries (RDAP), reverse DNS, the Tor exit list and <a href="https://internetdb.shodan.io">Shodan InternetDB</a>. Nothing is sent to the attacker's machine. <a href="https://db-ip.com">IP Geolocation and ASN data by DB-IP</a>.</footer>
+
+</div>
+</main>
+
+<footer class="wb-footer">
+  <a href="/">← SHEET 1 · HOME</a>
+  <span class="wb-footer-credit">SCRATCHBUILD.NET · DRAWN AND BUILT BY STEVE WILSON</span>
+  <a href="/the-ai-cve-patch-apocalypse/">SHEET 3 · CVES →</a>
+</footer>
+
 </div>
 
 <dialog id="profile" aria-labelledby="profile-title">
   <div class="head">
     <h2><small>Attacker profile</small><span id="profile-title"></span></h2>
-    <button id="profile-close" type="button">Close</button>
+    <button class="mini" id="profile-close" type="button">Close</button>
   </div>
   <div id="profile-body"></div>
 </dialog>

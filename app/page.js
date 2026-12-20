@@ -176,9 +176,34 @@
     return res.json();
   }
 
+  // "Logging now · last hit 11:19:30 AM": the newest visit of all, whatever the table is filtered to.
+  let live = false, hitId = null, hitTs = null;
+  const clock = iso => {
+    const d = new Date(iso), today = d.toDateString() === new Date().toDateString();
+    return d.toLocaleString(undefined, today
+      ? { hour: "numeric", minute: "2-digit", second: "2-digit" }
+      : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
+  };
+  function paintStatus() {
+    const hit = hitTs ? " · Last hit " + clock(hitTs) : "";
+    statusEl.textContent = !live ? "Reconnecting"
+      : "Logging now" + hit + (sort ? " · new rows paused while sorted" : "");
+    statusEl.classList.toggle("is-off", !live);
+  }
   function setLive(on) {
-    statusEl.textContent = !on ? "Reconnecting" : sort ? "Live counts (new rows show when sorting is cleared)" : "Live";
-    statusEl.classList.toggle("off", !on);
+    live = on;
+    paintStatus();
+  }
+  // max_id is the newest visit overall. If it isn't among the rows just loaded (filters or sorting
+  // left it out), one unfiltered row is fetched to read its time.
+  async function noteHit(d) {
+    if (!d.max_id || d.max_id === hitId) return;
+    hitId = d.max_id;
+    let v = d.visits.find(r => r.id === d.max_id);
+    if (!v) {
+      try { v = (await post(VISITS, { limit: 1 })).visits[0]; } catch (e) { return; }
+    }
+    if (v && v.id >= hitId) { hitTs = v.ts; paintStatus(); }
   }
 
   const filtering = () => Object.keys(filters).length > 0 || dates.from || dates.to || hideFailed.checked;
@@ -190,6 +215,7 @@
       : d.total.toLocaleString();
     $("total-label").textContent = d.total === 1 ? "visit" : "visits";
     $("ips").textContent = d.ips.toLocaleString();
+    for (const el of document.querySelectorAll('[data-r="visits"]')) el.textContent = d.total.toLocaleString();
   }
 
   function paintHeaders() {
@@ -220,6 +246,7 @@
       fitTable();
       showCounts(d);
       setLive(true);
+      noteHit(d);
     } catch (e) {
       if (gen === generation) setLive(false);
     }
@@ -243,6 +270,7 @@
       }
       showCounts(d);
       setLive(true);
+      noteHit(d);
       loadOlder();   // picks up again if an earlier load failed at the bottom
     } catch (e) {
       if (gen === generation) setLive(false);
@@ -330,15 +358,15 @@
       reload();
     };
     return el("div", { className: "row" },
-      el("button", { type: "button", textContent: labels[0], onclick: apply("asc") }),
-      el("button", { type: "button", textContent: labels[1], onclick: apply("desc") }));
+      el("button", { type: "button", className: "mini", textContent: labels[0], onclick: apply("asc") }),
+      el("button", { type: "button", className: "mini", textContent: labels[1], onclick: apply("desc") }));
   }
 
   function actionRow(onApply, onClear) {
-    const apply = el("button", { type: "button", className: "primary", textContent: "Apply", onclick: onApply });
+    const apply = el("button", { type: "button", className: "mini primary", textContent: "Apply", onclick: onApply });
     const row = el("div", { className: "row" },
-      el("button", { type: "button", textContent: "Clear", onclick: onClear }),
-      el("button", { type: "button", textContent: "Cancel", onclick: closePop }),
+      el("button", { type: "button", className: "mini", textContent: "Clear", onclick: onClear }),
+      el("button", { type: "button", className: "mini", textContent: "Cancel", onclick: closePop }),
       apply);
     return { row, apply };
   }

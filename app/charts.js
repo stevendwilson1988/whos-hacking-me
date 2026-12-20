@@ -2,19 +2,21 @@
   const API = "/whos-hacking-me/api/charts";
   const REFRESH_MS = 60000, MAX_LABEL = 30;
   const $ = id => document.getElementById(id);
-  const css = getComputedStyle(document.documentElement);
+  // Colors are the blueprint theme's (assets/workbench.css), set on <body>.
+  const css = getComputedStyle(document.body);
   const token = name => css.getPropertyValue(name).trim();
-  const INK = token("--ink"), MUTED = token("--muted"), PANEL = token("--panel");
-  const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => token("--series-" + n));
-  const OTHER = token("--other"), LINE = token("--line");
+  const INK = token("--ink"), MUTED = token("--muted"), PANEL = token("--inset");
+  const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => token("--data-" + n));
+  const OTHER = token("--data-other"), LINE = token("--row");
 
   // A category keeps its color across windows, whatever its rank.
   const CATEGORY_COLORS = {
-    "Secret harvesting": SLOTS[1], "WordPress attack": SLOTS[2],
-    "PHP script probing": SLOTS[3], "Device or enterprise exploit": SLOTS[4], "Laravel app probing": SLOTS[5],
-    "Admin tool probing": SLOTS[6], "Login page probing": SLOTS[7], "Other": OTHER
+    "Secret harvesting": SLOTS[0], "WordPress attack": SLOTS[1],
+    "PHP script probing": SLOTS[2], "Device or enterprise exploit": SLOTS[3], "Laravel app probing": SLOTS[4],
+    "Admin tool probing": SLOTS[5], "Login page probing": SLOTS[7], "Other": OTHER
   };
-  const ROUTE_COLORS = { "SSH": SLOTS[0], "Web (HTTP)": SLOTS[1] };
+  // Web is always the accent and SSH the blue, here and in the readouts above the charts.
+  const ROUTE_COLORS = { "SSH": SLOTS[1], "Web (HTTP)": SLOTS[0] };
   // Usernames and countries aren't known in advance, so each keeps its slot while it stays charted.
   function colorKeeper() {
     const slots = new Map();
@@ -33,7 +35,8 @@
   const num = n => n.toLocaleString();
   const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const FONT = { family: "Nunito, system-ui, sans-serif", size: 13 };
+  const FONT = { family: "Inter, system-ui, sans-serif", size: 13 };
+  const MONO = { family: "'JetBrains Mono', ui-monospace, monospace", size: 11 };
   const LEGEND = {
     position: "bottom",
     labels: { color: INK, boxWidth: 12, boxHeight: 12, padding: 10, font: FONT }
@@ -74,7 +77,7 @@
       label, data: [], borderColor: color, backgroundColor: color,
       borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, cubicInterpolationMode: "monotone"
     });
-    const axis = { color: MUTED, font: FONT };
+    const axis = { color: MUTED, font: MONO };
     return new Chart($(id), {
       type: "line",
       data: { labels: [], datasets: [line("SSH", ROUTE_COLORS["SSH"]), line("Web (HTTP)", ROUTE_COLORS["Web (HTTP)"])] },
@@ -171,7 +174,25 @@
       : ["No attacks in this period."]);
   }
 
+  // The readouts under the time-period buttons, and (all time only) the sheet's READOUT line.
+  function showReadouts(d) {
+    const set = (id, text) => { $(id).textContent = text; };
+    set("r-ips", num(d.asns.total_ips));
+    set("r-ips-sub", "Across " + num(d.asns.networks) + " networks");
+    const route = label => (d.how.slices.find(s => s.label === label) || { count: 0 }).count;
+    for (const [id, label] of [["r-web", "Web (HTTP)"], ["r-ssh", "SSH"]]) {
+      const n = route(label);
+      set(id, num(n));
+      set(id + "-sub", d.how.total ? share(n, d.how.total) + " of attempts" : "No attempts in this period");
+    }
+    if (current === "all") {
+      for (const el of document.querySelectorAll('[data-r="ips"]')) el.textContent = num(d.asns.total_ips);
+      for (const el of document.querySelectorAll('[data-r="networks"]')) el.textContent = num(d.asns.networks);
+    }
+  }
+
   function show(d) {
+    showReadouts(d);
     drawAsns(d.asns);
     const how = d.how, cats = d.categories, names = d.usernames, places = d.countries;
     draw(howChart, how.slices, how.slices.map(s => ROUTE_COLORS[s.label]), $("chart-how"), "SSH and web attempts.");
@@ -206,7 +227,10 @@
       if (mine !== request) return;
       show(d);
     } catch (e) {
-      if (mine === request) setCaption("cats-total", ["Couldn't load the charts. They'll try again in a minute."]);
+      if (mine !== request) return;
+      setCaption("cats-total", ["Couldn't load the charts. They'll try again in a minute."]);
+      for (const id of ["r-ips", "r-web", "r-ssh"]) $(id).textContent = "—";
+      for (const id of ["r-ips-sub", "r-web-sub", "r-ssh-sub"]) $(id).textContent = "Couldn't load this period";
     }
   }
 
