@@ -22,6 +22,7 @@ FOLLOW_UP = "Scanner follow-up"
 AI_CRAWLER = "AI crawler"
 PREVIEW = "Link preview"
 SCRIPT = "Automated script"
+CROSS_SITE = "Cross-site request"
 
 # SSH rows use status 0, which no web request can have.
 SSH_STATUS = 0
@@ -125,9 +126,18 @@ SCRIPT_RE = re.compile(r"^(python|curl|wget|go-http-client|java/|okhttp|libwww|h
 SEND_METHODS = {"POST", "PUT", "DELETE", "PATCH", "PROPFIND", "MKCOL", "COPY", "MOVE"}
 
 
-def classify(path, status, ip, method="", agent=""):
+def classify(path, status, ip, method="", agent="", fetch_site=""):
     """Return (category, what it's after) for one logged request.
-    method and agent are blank for rows stored before they were recorded."""
+    method, agent and fetch_site are blank for rows stored before they were recorded.
+    A browser says so (Sec-Fetch-Site) when another website made it send the request. Any site can
+    do that to its visitors, so such a request is never held against the IP it came from."""
+    category, after = classify_request(path, status, ip, method, agent)
+    if fetch_site == "cross-site" and hacking_me(category) == "Yes":
+        return CROSS_SITE, "Another website made this visitor's browser ask for it"
+    return category, after
+
+
+def classify_request(path, status, ip, method, agent):
     if status == SSH_STATUS:
         name = path.removeprefix(SSH_PREFIX)
         if name == SSH_REAL_ACCOUNT:
@@ -191,13 +201,15 @@ def result_label(status):
 HACKING_ME = {
     SECRETS: "Yes", WORDPRESS: "Yes", LARAVEL: "Yes", AI_TOOLS: "Yes", DEVICE: "Yes",
     ADMIN: "Yes", PHP: "Yes", PROXY: "Yes", SSH: "Yes", FOLLOW_UP: "Yes",
-    LOGIN: "Maybe", MALFORMED: "Maybe", UNKNOWN: "Maybe", API_DISCOVERY: "Maybe", SCRIPT: "Maybe",
+    LOGIN: "Maybe", MALFORMED: "Maybe", UNKNOWN: "Maybe", API_DISCOVERY: "Maybe", SCRIPT: "Maybe", CROSS_SITE: "Maybe",
     RESEARCH: "No", CRAWLER: "No", AI_CRAWLER: "No", PREVIEW: "No", VISIT: "No",
 }
 
 # An IP that has made a web request marked Yes is a known attacker. Its other
 # requests in these categories become FOLLOW_UP; the rest keep their own label.
 FOLLOW_UP_FROM = (UNKNOWN, VISIT, SCRIPT)
+# An IP is only shown publicly after probing this many different addresses (or any SSH login).
+PUBLISH_AFTER = 3
 FOLLOW_UP_AFTER = "Part of a scan from an IP seen attacking"
 
 

@@ -20,6 +20,7 @@ from classify import (
     FOLLOW_UP,
     FOLLOW_UP_AFTER,
     FOLLOW_UP_FROM,
+    PUBLISH_AFTER,
     SSH_NO_NAME,
     SSH_PREFIX,
     SSH_REAL_ACCOUNT,
@@ -30,7 +31,8 @@ from classify import (
 )
 
 BASE = Path("/opt/www-traffic")
-DB_PATH = BASE / "traffic.db"
+# In a folder of its own: the only one the service can write to (see deploy/www-traffic.service).
+DB_PATH = BASE / "data" / "traffic.db"
 GEO_PATH = BASE / "dbip-city-lite.mmdb"
 PAGE = BASE / "page.html"
 LOG = "/var/log/nginx/access.log"
@@ -52,6 +54,7 @@ SORT_COLUMNS = FILTER_COLUMNS | {"ts"}
 MAX_FILTER_VALUES = 4000
 MAX_FACET_VALUES = 200
 PAGE_LIMIT = 1000
+MAX_ID = 2 ** 53
 HIDDEN = "Hidden"
 SSH_PUBLIC_PATH = "SSH login attempt"
 SSH_PUBLIC_AFTER = "Logging in over SSH"
@@ -88,10 +91,10 @@ IGNORED_IPS = {"127.0.0.1", "::1", "150.136.117.66"}
 ASSET_RE = re.compile(
     r"\.(js|css|map|jpe?g|png|gif|svg|webp|ico|woff2?|ttf|mp3|m4a|wav|ogg)$", re.I
 )
-LINE_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) (?:\S+ "[^"]*" "([^"]*)")?')
+LINE_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) (?:\S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?)?')
 # Every row is stored as these columns, in this order.
 COLUMNS = ("ts, ip, location, path, status, method, user_agent, "
-           "category, after_what, result, hacking_me")
+           "category, after_what, result, hacking_me, fetch_site")
 
 SSH_LINE_RE = re.compile(r"^(\S+) \S+ sshd(?:-session)?\[\d+\]: (.*)$")
 # Made-up usernames are shown; attempts on real accounts never store the name.
@@ -134,18 +137,22 @@ def init_db():
             "CREATE TABLE IF NOT EXISTS log_state (log TEXT PRIMARY KEY, inode INTEGER, pos INTEGER)"
         )
         db.execute("CREATE TABLE IF NOT EXISTS ssh_own_ips (ip TEXT PRIMARY KEY)")
+        # IPs that may be shown: see update_listed.
+        db.execute("CREATE TABLE IF NOT EXISTS listed_ips (ip TEXT PRIMARY KEY)")
         # Everything public reads this view, so hidden values can't reach a
         # response or be guessed through filters. The owner's rows are left out;
         # anything not marked Yes keeps its row but loses its IP, location and query
-        # string. SSH rows lose the username, so nobody can test whether an account exists.
+        # string. A Yes row also keeps its IP hidden until that IP is in listed_ips. SSH rows lose the username, so nobody can test whether an account exists.
         db.execute("DROP VIEW IF EXISTS public_visits")
         db.execute(
             f"""CREATE VIEW public_visits AS SELECT
                 id, ts, status, category, result, hacking_me,
                 CASE WHEN status = {SSH_STATUS} THEN '{SSH_PUBLIC_AFTER}'
                      ELSE after_what END AS after_what,
-                CASE WHEN hacking_me = 'Yes' THEN ip ELSE '{HIDDEN}' END AS ip,
-                CASE WHEN hacking_me = 'Yes' THEN location ELSE '{HIDDEN}' END AS location,
+                CASE WHEN hacking_me = 'Yes' AND ip IN (SELECT ip FROM listed_ips)
+                     THEN ip ELSE '{HIDDEN}' END AS ip,
+                CASE WHEN hacking_me = 'Yes' AND ip IN (SELECT ip FROM listed_ips)
+                     THEN location ELSE '{HIDDEN}' END AS location,
                 CASE WHEN status = {SSH_STATUS} THEN '{SSH_PUBLIC_PATH}'
                      WHEN hacking_me != 'Yes' AND instr(path, '?') > 0
                      THEN substr(path, 1, instr(path, '?') - 1) ELSE path END AS path
@@ -157,20 +164,40 @@ def init_db():
             if column not in existing:
                 db.execute(f"ALTER TABLE visits ADD COLUMN {column} TEXT")
         # Kept out of public_visits: an agent string can identify a person.
-        for column in ("method", "user_agent"):
+        for column in ("method", "user_agent", "fetch_site"):
             if column not in existing:
                 db.execute(f"ALTER TABLE visits ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
         db.execute("CREATE INDEX IF NOT EXISTS visits_ip ON visits (ip)")
         db.execute(intel.SCHEMA)
 
 
-def labels(path, status, ip, method="", agent=""):
-    category, after_what = classify(path, status, ip, method, agent)
+def labels(path, status, ip, method="", agent="", fetch_site=""):
+    category, after_what = classify(path, status, ip, method, agent, fetch_site)
     return category, after_what, result_label(status), hacking_me(category)
 
 
+def update_listed(db, ips=None):
+    """Allow an IP to be shown once it has tried an SSH login or probed PUBLISH_AFTER different
+    web addresses. One or two probes aren't proof: another site can make a visitor's browser
+    send them. With ips, only those IPs are checked."""
+    scope, args = "", []
+    if ips is not None:
+        ips = list(ips)
+        if not ips:
+            return
+        scope = f"AND ip IN ({','.join('?' * len(ips))})"
+        args = ips
+    db.execute(
+        f"INSERT OR IGNORE INTO listed_ips (ip) SELECT ip FROM visits "
+        f"WHERE hacking_me = 'Yes' AND category != ? {scope} GROUP BY ip "
+        f"HAVING SUM(status = ?) > 0 OR COUNT(DISTINCT CASE WHEN instr(path, '?') > 0 "
+        f"THEN substr(path, 1, instr(path, '?') - 1) ELSE path END) >= ?",
+        [FOLLOW_UP, *args, SSH_STATUS, PUBLISH_AFTER],
+    )
+
+
 def apply_ip_context(db, ips=None):
-    """Mark the other requests of IPs seen attacking over the web as FOLLOW_UP.
+    """Mark the other requests of listed IPs seen attacking over the web as FOLLOW_UP.
     With ips, only those IPs are checked, which keeps each ingest pass cheap."""
     scope, args = "", []
     if ips is not None:
@@ -183,7 +210,8 @@ def apply_ip_context(db, ips=None):
     db.execute(
         f"UPDATE visits SET category = ?, after_what = ?, hacking_me = ? "
         f"WHERE category IN ({marks}) {scope} AND ip IN ("
-        f"SELECT ip FROM visits WHERE hacking_me = 'Yes' AND status != ? AND category != ? {scope})",
+        f"SELECT ip FROM visits WHERE hacking_me = 'Yes' AND status != ? AND category != ? "
+        f"AND ip IN (SELECT ip FROM listed_ips) {scope})",
         [FOLLOW_UP, FOLLOW_UP_AFTER, hacking_me(FOLLOW_UP), *FOLLOW_UP_FROM, *args,
          SSH_STATUS, FOLLOW_UP, *args],
     )
@@ -195,11 +223,14 @@ def relabel(db):
     row = db.execute("SELECT value FROM meta WHERE key = 'rules'").fetchone()
     if row and row["value"] == version:
         return
-    rows = db.execute("SELECT id, path, status, ip, method, user_agent FROM visits").fetchall()
+    rows = db.execute("SELECT id, path, status, ip, method, user_agent, fetch_site FROM visits").fetchall()
     db.executemany(
         "UPDATE visits SET category = ?, after_what = ?, result = ?, hacking_me = ? WHERE id = ?",
-        [(*labels(r["path"], r["status"], r["ip"], r["method"], r["user_agent"]), r["id"]) for r in rows],
+        [(*labels(r["path"], r["status"], r["ip"], r["method"], r["user_agent"], r["fetch_site"]), r["id"])
+         for r in rows],
     )
+    db.execute("DELETE FROM listed_ips")
+    update_listed(db)
     apply_ip_context(db)
     db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('rules', ?)", (version,))
 
@@ -223,7 +254,7 @@ def parse(line):
     m = LINE_RE.match(line)
     if not m:
         return None
-    ip, stamp, req, status, agent = m.groups()
+    ip, stamp, req, status, agent, fetch_site = m.groups()
     if ip in IGNORED_IPS:
         return None
     fields = req.split(" ")
@@ -234,9 +265,11 @@ def parse(line):
     method = fields[0][:16] if len(fields) >= 2 else ""
     # nginx writes "-" for a missing agent; "" means the line had no agent field at all.
     agent = "" if agent is None else agent[:300]
+    # Sec-Fetch-Site, logged last by our nginx format; older lines and non-browsers have none.
+    fetch_site = "" if fetch_site in (None, "-") else fetch_site[:16]
     path, status = path[:300], int(status)
     return (ts.isoformat(), ip, locate(ip), path, status, method, agent,
-            *labels(path, status, ip, method, agent))
+            *labels(path, status, ip, method, agent, fetch_site), fetch_site)
 
 
 def add_visits(db, rows):
@@ -253,7 +286,9 @@ def store(db, lines):
         if row:
             rows.append(row)
     add_visits(db, rows)
-    apply_ip_context(db, {r[1] for r in rows})
+    ips = {r[1] for r in rows}
+    update_listed(db, ips)
+    apply_ip_context(db, ips)
 
 
 def logged_agents(lines):
@@ -372,9 +407,10 @@ def store_ssh(db, lines):
         ts = datetime.fromisoformat(stamp).astimezone(timezone.utc).replace(microsecond=0)
         path = SSH_PREFIX + name
         rows.append(
-            (ts.isoformat(), ip, locate(ip), path, SSH_STATUS, "", "", *labels(path, SSH_STATUS, ip))
+            (ts.isoformat(), ip, locate(ip), path, SSH_STATUS, "", "", *labels(path, SSH_STATUS, ip), "")
         )
     add_visits(db, rows)
+    update_listed(db, {r[1] for r in rows})
 
 
 def sort_by_time(db):
@@ -514,17 +550,41 @@ def page():
     return send_file(PAGE, mimetype="text/html", max_age=0)
 
 
+def json_body():
+    """The request's JSON object. Anything else is the caller's mistake, not a server error."""
+    body = request.get_json(force=True, silent=True)
+    if body is None:
+        return {}
+    if not isinstance(body, dict):
+        abort(400)
+    return body
+
+
+def field(body, name, kind):
+    """body[name] when it has the expected type, None when it's missing."""
+    value = body.get(name)
+    if value is not None and type(value) is not kind:
+        abort(400)
+    return value
+
+
+def whole(body, name, default, low, high):
+    """A whole number held between low and high. SQLite reads LIMIT -1 as "no limit"."""
+    value = field(body, name, int)
+    return default if value is None else min(max(value, low), high)
+
+
 def where_clause(body, skip=None):
     """Build the WHERE clause for the page's filters, leaving out column `skip`."""
     clauses, args = ["1"], []
-    filters = body.get("filters") or {}
+    filters = field(body, "filters", dict) or {}
     for column, spec in filters.items():
-        if column not in FILTER_COLUMNS:
+        if column not in FILTER_COLUMNS or not isinstance(spec, dict):
             abort(400)
         if column == skip:
             continue
-        values = spec.get("values") or []
-        if len(values) > MAX_FILTER_VALUES:
+        values = field(spec, "values", list) or []
+        if len(values) > MAX_FILTER_VALUES or not all(isinstance(v, str) for v in values):
             abort(400)
         marks = ",".join("?" * len(values))
         if spec.get("mode") == "in":
@@ -534,12 +594,13 @@ def where_clause(body, skip=None):
             clauses.append(f"{column} NOT IN ({marks})")
             args += values
     # Both dates arrive as UTC, and the end date is exclusive.
-    if body.get("from"):
+    start, end = field(body, "from", str), field(body, "to", str)
+    if start:
         clauses.append("ts >= ?")
-        args.append(body["from"])
-    if body.get("to"):
+        args.append(start)
+    if end:
         clauses.append("ts < ?")
-        args.append(body["to"])
+        args.append(end)
     if body.get("hide_failed"):
         clauses.append("status BETWEEN 1 AND 399")
     return " AND ".join(clauses), args
@@ -562,23 +623,23 @@ def chart_script():
 
 @app.route("/whos-hacking-me/api/visits", methods=["POST"])
 def visits():
-    body = request.get_json(force=True, silent=True) or {}
+    body = json_body()
     where, args = where_clause(body)
-    after, before = body.get("after"), body.get("before")
-    limit = min(int(body.get("limit", 500)), PAGE_LIMIT)
-    offset = int(body.get("offset", 0))
-    sort = body.get("sort") or {}
-    order = "id DESC"
-    if sort.get("col") in SORT_COLUMNS:
+    after, before = whole(body, "after", None, 0, MAX_ID), whole(body, "before", None, 0, MAX_ID)
+    limit = whole(body, "limit", 500, 1, PAGE_LIMIT)
+    offset = whole(body, "offset", 0, 0, MAX_ID)
+    sort = field(body, "sort", dict) or {}
+    order, column = "id DESC", field(sort, "col", str)
+    if column in SORT_COLUMNS:
         direction = "ASC" if sort.get("dir") == "asc" else "DESC"
-        order = f"{sort['col']} {direction}, id DESC"
+        order = f"{column} {direction}, id DESC"
     query, params = where, list(args)
     if after is not None:
         query += " AND id > ?"
-        params.append(int(after))
+        params.append(after)
     if before is not None:
         query += " AND id < ?"
-        params.append(int(before))
+        params.append(before)
     with connect() as db:
         rows = db.execute(
             f"SELECT id, ts, ip, location, hacking_me, category, after_what, path, status, result "
@@ -605,12 +666,12 @@ def visits():
 @app.route("/whos-hacking-me/api/facets", methods=["POST"])
 def facets():
     """Values for one column's filter list, narrowed by the other columns' filters."""
-    body = request.get_json(force=True, silent=True) or {}
-    column = body.get("col")
+    body = json_body()
+    column = field(body, "col", str)
     if column not in FILTER_COLUMNS:
         abort(400)
     where, args = where_clause(body, skip=column)
-    search = (body.get("q") or "").strip()
+    search = (field(body, "q", str) or "").strip()
     if search:
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         where += f" AND {column} LIKE ? ESCAPE '\\'"
@@ -663,7 +724,7 @@ def timeline(db, since, now, step):
 
 
 def chart_data(db, since, names_before, now, step):
-    """All charts for one window. Only usernames read past the public view."""
+    """All charts for one window. Only usernames, countries and networks read past the public view."""
     routes = db.execute(
         "SELECT status = ? AS ssh, COUNT(*) AS count FROM public_visits "
         "WHERE hacking_me = 'Yes' AND ts >= ? GROUP BY ssh ORDER BY count DESC",
@@ -686,9 +747,11 @@ def chart_data(db, since, names_before, now, step):
     # Locations read "City, Region, Country"; unplaced IPs count towards Other.
     by_country = {}
     other_places = 0
+    # Read past the public view, so attackers whose IP isn't shown still count. Only
+    # country and network totals leave this function, never the IPs or cities.
+    attackers = "FROM visits WHERE hacking_me = 'Yes' AND ts >= ? AND ip NOT IN (SELECT ip FROM ssh_own_ips)"
     places = db.execute(
-        "SELECT location, COUNT(*) AS count FROM public_visits "
-        "WHERE hacking_me = 'Yes' AND ts >= ? GROUP BY location",
+        f"SELECT location, COUNT(*) AS count {attackers} GROUP BY location",
         (since,),
     )
     for place in places:
@@ -732,7 +795,7 @@ def chart_data(db, since, names_before, now, step):
     # Networks by unique attacker IPs, from the local ASN file (no outside calls).
     networks = {}
     attacker_ips = db.execute(
-        "SELECT ip, COUNT(*) AS n FROM public_visits WHERE hacking_me = 'Yes' AND ts >= ? GROUP BY ip",
+        f"SELECT ip, COUNT(*) AS n {attackers} GROUP BY ip",
         (since,),
     ).fetchall()
     for r in attacker_ips:
@@ -793,7 +856,8 @@ def ip_profile(address):
     except ValueError:
         abort(404)
     # Same rows public_visits shows with this IP, but through the ip index.
-    mine = "FROM visits WHERE ip = ? AND hacking_me = 'Yes' AND ip NOT IN (SELECT ip FROM ssh_own_ips)"
+    mine = ("FROM visits WHERE ip = ? AND hacking_me = 'Yes' AND ip IN (SELECT ip FROM listed_ips) "
+            "AND ip NOT IN (SELECT ip FROM ssh_own_ips)")
     with connect() as db:
         stats = db.execute(
             f"SELECT COUNT(*) AS total, MIN(ts) AS first_seen, MAX(ts) AS last_seen, "
