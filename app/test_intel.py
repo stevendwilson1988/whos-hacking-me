@@ -90,6 +90,7 @@ def main():
                 "INSERT INTO visits (ts, ip, location, path, status, category, after_what, result, hacking_me) "
                 "VALUES (?, ?, '', ?, ?, ?, '', '', ?)", rows)
             db.execute("INSERT INTO ssh_own_ips VALUES ('68.84.208.100')")
+            db.execute("INSERT INTO listed_ips SELECT DISTINCT ip FROM visits WHERE hacking_me = 'Yes'")
 
             queue = intel.due(db, 50)
             check("queue holds attacker IPs", set(queue) == {"38.250.161.179", "45.138.12.51"})

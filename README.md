@@ -26,9 +26,10 @@ server, with charts. It flags requests and failed SSH logins that look like hack
 ## How it runs
 
 - The live copy is in `/opt/www-traffic`, run by gunicorn on `127.0.0.1:5002` as the `www-traffic` service.
+- It runs as its own `www-traffic` user (no login, no sudo), which can read the logs and only write to `/opt/www-traffic/data`.
 - nginx proxies `/whos-hacking-me` to that port and limits each IP to 2 requests/s (burst 20).
 - These files stay on the server and are not in git:
-  - `traffic.db` (the live data)
+  - `data/traffic.db` (the live data)
   - `dbip-city-lite.mmdb` (the 127 MB GeoIP database from https://db-ip.com)
   - `dbip-asn-lite.mmdb` (the ASN database, from https://download.db-ip.com/free/dbip-asn-lite-YYYY-MM.mmdb.gz). Without it, profiles show the ASN as unknown
   - `/etc/www-traffic/alerts.env` and `/etc/www-traffic/smtp-password` (root-only; alert settings and the Gmail app password)
@@ -41,9 +42,18 @@ server, with charts. It flags requests and failed SSH logins that look like hack
 - Each alert emails once when it starts and once when it clears. Changing the settings sends an "Alerts are set up" test email on restart.
 - To change a setting: `sudo nano /etc/www-traffic/alerts.env && sudo systemctl restart www-traffic`.
 
+## Whose IP is shown
+
+Any website can make its visitors' browsers request an address like `/.env` here, so one such request proves nothing:
+
+- nginx logs the browser's `Sec-Fetch-Site` header (the `scratchbuild` format in `deploy/nginx-log-format.conf`). A request another
+  site caused is filed as "Cross-site request", never "Yes".
+- An IP is shown only once it is in `listed_ips`: after an SSH login attempt, or `PUBLISH_AFTER` (3) different probed addresses.
+  Until then its rows count in the charts, but the IP and location say "Hidden", and its other visits aren't relabelled.
+
 ## Attacker profiles
 
-Clicking an attacker's IP opens a profile. Only IPs with a "Yes" row have one, and the API returns 404 for any other IP.
+Clicking an attacker's IP opens a profile. Only IPs that are shown have one, and the API returns 404 for any other IP.
 The worker looks up about one IP a second: new attackers first, then profiles older than 7 days, then failed ones after an hour.
 Every lookup goes to a public registry or database. Nothing is ever sent to the attacker's own machine.
 
@@ -55,7 +65,7 @@ Every lookup goes to a public registry or database. Nothing is ever sent to the 
 3. Commit.
 
 For a risky change, back up the database first, for example:
-`cp /opt/www-traffic/traffic.db /opt/www-traffic/traffic.db.bak-before-<change>`.
+`sudo systemctl stop www-traffic && sudo cp -p /opt/www-traffic/data/traffic.db /opt/www-traffic/data/traffic.db.bak-before-<change> && sudo systemctl start www-traffic`.
 
 The `deploy/` files are copies only. If you change the live nginx or systemd config, copy the
 change back here. After an nginx change, run `sudo nginx -t && sudo systemctl reload nginx`.

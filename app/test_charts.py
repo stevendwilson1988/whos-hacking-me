@@ -35,9 +35,10 @@ def auth_line(hours_ago, message):
     return f"{stamp(hours_ago)} host sshd[1]: {message}\n"
 
 
-def access_line(hours_ago, ip, request, status, agent):
+def access_line(hours_ago, ip, request, status, agent, fetch_site=None):
     moment = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
-    return f'{ip} - - [{moment.strftime("%d/%b/%Y:%H:%M:%S +0000")}] "{request}" {status} 0 "-" "{agent}"\n'
+    return f'{ip} - - [{moment.strftime("%d/%b/%Y:%H:%M:%S +0000")}] "{request}" {status} 0 "-" "{agent}"' + (
+        "" if fetch_site is None else f' "{fetch_site}"') + "\n"
 
 
 BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/156.0 Safari/537.36"
@@ -68,17 +69,20 @@ def main():
             for path in (["/.env"] * 20 + ["/wp-login.php"] * 15 + ["/x.php"] * 10 + ["/mcp"] * 8
                          + ["/phpmyadmin/"] * 6 + ["/livewire/update"] * 5 + ["/remote/login"] * 4
                          + ["/robots.txt"] * 30 + ["/"] * 30 + ["/nothing-here"] * 30):
-                web.append((stamp(1), "45.2.2.2", "Somewhere", path, 404, "", "", *app.labels(path, 404, "45.2.2.2")))
-            web += [(stamp(1), "45.3.3.3", "Paris, Ile-de-France, France", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.3"))] * 25
-            web += [(stamp(1), "45.3.3.4", "Lyon, Rhone, France", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.4"))] * 5
-            web += [(stamp(1), "45.3.3.5", "Unknown", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.5"))] * 3
-            web += [(stamp(1), "45.3.3.6", "Berlin, Berlin, Germany", "/", 200, "", "", *app.labels("/", 200, "45.3.3.6"))] * 99
+                web.append((stamp(1), "45.2.2.2", "Somewhere", path, 404, "", "", *app.labels(path, 404, "45.2.2.2"), ""))
+            web += [(stamp(1), "45.3.3.3", "Paris, Ile-de-France, France", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.3"), "")] * 25
+            web += [(stamp(1), "45.3.3.4", "Lyon, Rhone, France", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.4"), "")] * 5
+            web += [(stamp(1), "45.3.3.5", "Unknown", "/.env", 404, "", "", *app.labels("/.env", 404, "45.3.3.5"), "")] * 3
+            web += [(stamp(1), "45.3.3.6", "Berlin, Berlin, Germany", "/", 200, "", "", *app.labels("/", 200, "45.3.3.6"), "")] * 99
             app.add_visits(db, web)
+            app.update_listed(db)
             # Through the real log parser: the attacker's harmless-looking requests come
             # first and must still be relabelled once its attack arrives.
             app.store(db, [access_line(1.5, "45.4.4.4", "GET /nothing HTTP/1.1", 404, "-"),
                            access_line(1.5, "45.4.4.4", "GET / HTTP/1.1", 200, BROWSER)])
             app.store(db, [access_line(1, "45.4.4.4", "GET /.env HTTP/1.1", 404, "-"),
+                           access_line(1, "45.4.4.4", "GET /.git/config HTTP/1.1", 404, "-"),
+                           access_line(1, "45.4.4.4", "GET /wp-login.php HTTP/1.1", 404, "-"),
                            access_line(1, "45.4.4.5", "GET / HTTP/1.1", 200, "python-requests/2.34"),
                            access_line(1, "45.4.4.6", "GET / HTTP/1.1", 200, BROWSER),
                            access_line(1, "45.4.4.7", "POST / HTTP/1.1", 405, BROWSER),
@@ -136,8 +140,8 @@ def main():
 
         week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).replace(microsecond=0).isoformat()
         with app.connect() as db:
-            yes_ips = db.execute("SELECT COUNT(DISTINCT ip) FROM public_visits WHERE hacking_me = 'Yes' "
-                                 "AND ts >= ?", (week_ago,)).fetchone()[0]
+            yes_ips = db.execute("SELECT COUNT(DISTINCT ip) FROM visits WHERE hacking_me = 'Yes' AND ip != ? "
+                                 "AND ts >= ?", (OWN_IP, week_ago)).fetchone()[0]
         for label, data in (("24h", day), ("7d", seven), ("all", allt)):
             a = data["asns"]
             check(f"networks {label} is at most 7 rows sorted by IPs",
@@ -204,6 +208,37 @@ def main():
               sum(p["ssh"] for p in allt["timeline"]["points"]) - sum(p["ssh"] for p in day["timeline"]["points"]) == 30)
         check("timeline skips rows not marked Yes and the owner's",
               sum(p["web"] for p in seven["timeline"]["points"]) == how["Web (HTTP)"] and "mineonly" not in json.dumps(seven["timeline"]))
+
+        # Another site can make a visitor's browser request any address here.
+        victim, few, old = "45.5.5.1", "45.5.5.2", "45.5.5.3"
+        with app.connect() as db:
+            app.store(db, [access_line(1, victim, "GET /family-photos/ HTTP/1.1", 200, BROWSER, "none")]
+                      + [access_line(1, victim, f"GET {p} HTTP/1.1", 404, BROWSER, "cross-site")
+                         for p in ("/.env", "/.git/config", "/wp-login.php", "/phpinfo.php")]
+                      + [access_line(1, few, f"GET {p} HTTP/1.1", 404, "-", "-") for p in ("/.env", "/.env?a=1", "/.env?a=2", "/x.php")]
+                      + [access_line(1, few, "GET / HTTP/1.1", 200, BROWSER, "none")]
+                      + [access_line(1, old, f"GET {p} HTTP/1.1", 404, "-", "-") for p in ("/.env", "/.git/config", "/x.php")])
+            kept = [tuple(r) for r in db.execute("SELECT path, category, hacking_me FROM visits WHERE ip = ? ORDER BY id", (victim,))]
+        shown = lambda: json.dumps(post("visits", {"limit": 1000}))
+        check("a cross-site request is never an attack", {k[1:] for k in kept[1:]} == {("Cross-site request", "Maybe")})
+        check("nor does it change the visitor's own visits", kept[0][1:] == ("Site visit", "No"))
+        check("the visitor's IP is never shown", victim not in shown() and few not in shown())
+        check("two different probes aren't enough to show an IP", client.get(f"/whos-hacking-me/api/ip/{few}").status_code == 404)
+        check("three are", old in shown() and client.get(f"/whos-hacking-me/api/ip/{old}").status_code == 200)
+        with app.connect() as db:
+            app.relabel(db)
+            again = [tuple(r) for r in db.execute("SELECT path, category, hacking_me FROM visits WHERE ip = ? ORDER BY id", (victim,))]
+        check("relabelling keeps all of that", again == kept and victim not in shown() and few not in shown() and old in shown())
+
+        for limit in (-1, 0, 10 ** 30, 1001):
+            check(f"limit {limit} stays within the cap", 1 <= len(post("visits", {"limit": limit})["visits"]) <= app.PAGE_LIMIT
+                  and (limit != -1 or len(post("visits", {"limit": limit})["visits"]) == 1))
+        for api, body in (("visits", [1]), ("visits", {"limit": "x"}), ("visits", {"limit": True}), ("visits", {"sort": [1]}),
+                          ("visits", {"sort": {"col": [1]}}), ("visits", {"filters": {"ip": []}}), ("visits", {"filters": [1]}),
+                          ("visits", {"filters": {"ip": {"mode": "in", "values": [{}]}}}), ("visits", {"from": 5}),
+                          ("facets", {"col": ["ip"]}), ("facets", {"col": "ip", "q": 5}), ("facets", {})):
+            got = client.post("/whos-hacking-me/api/" + api, json=body).status_code
+            check(f"{api} refuses {json.dumps(body)}", got == 400)
 
         check("bad window is refused", client.get("/whos-hacking-me/api/charts?window=x").status_code == 400)
 
