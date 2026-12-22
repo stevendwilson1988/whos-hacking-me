@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import threading
@@ -46,6 +47,12 @@ MIN_FREE_BYTES = int(float(os.environ.get("WHT_MIN_FREE_GB", "5")) * 1024 ** 3)
 # The write-ahead log shrinks back to this after each checkpoint.
 WAL_LIMIT_BYTES = 64 * 1024 ** 2
 TRIM_TO = 0.9
+# After this long, a visit keeps its row but loses who made it (see forget_old).
+KEEP_VISITOR_DAYS = int(os.environ.get("WHT_KEEP_VISITOR_DAYS", "90"))
+KEEP_ATTACKER_DAYS = int(os.environ.get("WHT_KEEP_ATTACKER_DAYS", "365"))
+FORGET_EVERY = 6 * 3600
+# Starts the stand-in for an erased IP. No real address has a hyphen.
+ERASED = "x-"
 TRIM_EVERY = 60
 
 # Columns the page can filter and sort on; names are only ever taken from these.
@@ -189,7 +196,7 @@ def update_listed(db, ips=None):
         args = ips
     db.execute(
         f"INSERT OR IGNORE INTO listed_ips (ip) SELECT ip FROM visits "
-        f"WHERE hacking_me = 'Yes' AND category != ? {scope} GROUP BY ip "
+        f"WHERE hacking_me = 'Yes' AND category != ? AND ip NOT LIKE '{ERASED}%' {scope} GROUP BY ip "
         f"HAVING SUM(status = ?) > 0 OR COUNT(DISTINCT CASE WHEN instr(path, '?') > 0 "
         f"THEN substr(path, 1, instr(path, '?') - 1) ELSE path END) >= ?",
         [FOLLOW_UP, *args, SSH_STATUS, PUBLISH_AFTER],
@@ -223,7 +230,9 @@ def relabel(db):
     row = db.execute("SELECT value FROM meta WHERE key = 'rules'").fetchone()
     if row and row["value"] == version:
         return
-    rows = db.execute("SELECT id, path, status, ip, method, user_agent, fetch_site FROM visits").fetchall()
+    # Erased visits keep the labels they had: the IP and agent the rules look at are gone.
+    rows = db.execute("SELECT id, path, status, ip, method, user_agent, fetch_site FROM visits "
+                      f"WHERE ip NOT LIKE '{ERASED}%'").fetchall()
     db.executemany(
         "UPDATE visits SET category = ?, after_what = ?, result = ?, hacking_me = ? WHERE id = ?",
         [(*labels(r["path"], r["status"], r["ip"], r["method"], r["user_agent"], r["fetch_site"]), r["id"])
@@ -501,8 +510,39 @@ def trim(db, free):
     return {"deleted": deleted, "reason": reason}
 
 
+def forget_old(db, now=None):
+    """Erase who made old visits: after KEEP_VISITOR_DAYS, or KEEP_ATTACKER_DAYS for IPs in listed_ips.
+    The IP becomes a random stand-in, so the charts still count it as one address; nothing records which
+    IP it stood for, and the next run uses new ones. The user agent, the city and, for ordinary visits,
+    the query string go too. Returns how many visits were erased."""
+    now = now or datetime.now(timezone.utc)
+    key, names = secrets.token_bytes(32), {}
+
+    def stand_in(ip):
+        if ip not in names:
+            names[ip] = ERASED + hashlib.blake2b(ip.encode(), key=key, digest_size=8).hexdigest()
+        return names[ip]
+
+    db.create_function("stand_in", 1, stand_in)
+    db.create_function("country", 1, lambda place: place.rsplit(", ", 1)[-1])
+    erased = 0
+    for days, whose in ((KEEP_VISITOR_DAYS, "NOT IN"), (KEEP_ATTACKER_DAYS, "IN")):
+        # The owner's visits stay: they are never public, and without the IP they would become so.
+        erased += db.execute(
+            f"UPDATE visits SET ip = stand_in(ip), location = country(location), user_agent = '', "
+            f"path = CASE WHEN hacking_me != 'Yes' AND instr(path, '?') > 0 "
+            f"THEN substr(path, 1, instr(path, '?') - 1) ELSE path END "
+            f"WHERE ts < ? AND ip NOT LIKE '{ERASED}%' AND ip NOT IN (SELECT ip FROM ssh_own_ips) "
+            f"AND ip {whose} (SELECT ip FROM listed_ips)",
+            ((now - timedelta(days=days)).isoformat(),),
+        ).rowcount
+    db.execute("DELETE FROM listed_ips WHERE ip NOT IN (SELECT ip FROM visits)")
+    intel.prune(db)
+    return erased
+
+
 def follow():
-    last_trim = 0
+    last_trim = last_forget = 0
     try:
         with connect() as db:
             backfill_agents(db)
@@ -523,6 +563,15 @@ def follow():
             last_ok = time.time()
         except Exception as exc:
             app.logger.exception("ingest failed: %s", exc)
+        if time.time() - last_forget >= FORGET_EVERY:
+            last_forget = time.time()
+            try:
+                with connect() as db:
+                    erased = forget_old(db)
+                if erased:
+                    app.logger.warning("forget: erased who made %d old visits", erased)
+            except Exception as exc:
+                app.logger.exception("forget failed: %s", exc)
         # Kept apart from ingest, so a broken log read still gets noticed and emailed.
         if time.time() - last_trim >= TRIM_EVERY:
             last_trim = time.time()
@@ -542,6 +591,7 @@ def follow():
 def security_headers(response):
     response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
 
 

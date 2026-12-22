@@ -15,6 +15,8 @@ server, with charts. It flags requests and failed SSH logins that look like hack
 | `app/test_charts.py` | Tests. They use a throwaway database but load `app.py` from `/opt/www-traffic` |
 | `app/test_classify.py` | Tests for the rules in `classify.py`, using real paths from the log |
 | `app/alerts.py` | Email alerts: database at 80% of its cap, old visits deleted, low disk, logging stalled. Sent from Gmail via a systemd credential |
+| `app/forget.py` | Erases one IP address from the log, for someone who asks |
+| `app/test_forget.py` | Tests for that and for the time limits |
 | `app/test_alerts.py` | Tests for the storage limits and alerts (emails are captured, never sent) |
 | `deploy/alerts.env.example` | Template for `/etc/www-traffic/alerts.env` (alert addresses, `WHT_MAX_DB_GB`, `WHT_MIN_FREE_GB`) |
 | `app/test_intel.py` | Tests for profile parsing, the lookup queue and the `/api/ip` privacy gate (no network) |
@@ -50,6 +52,12 @@ Any website can make its visitors' browsers request an address like `/.env` here
   site caused is filed as "Cross-site request", never "Yes".
 - An IP is shown only once it is in `listed_ips`: after an SSH login attempt, or `PUBLISH_AFTER` (3) different probed addresses.
   Until then its rows count in the charts, but the IP and location say "Hidden", and its other visits aren't relabelled.
+
+## How long visitors are remembered
+
+- 90 days after a visit (`WHT_KEEP_VISITOR_DAYS`), its IP address becomes a random stand-in and its city and user agent are erased.
+  For IPs shown publicly it's a year (`WHT_KEEP_ATTACKER_DAYS`). The row stays, so the charts don't change.
+- To erase one address on request: `sudo -u www-traffic python3 /opt/www-traffic/forget.py <ip>`, then again with `--yes`.
 
 ## Attacker profiles
 
