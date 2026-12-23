@@ -31,6 +31,7 @@ python3 "$DEST/test_charts.py"
 python3 "$DEST/test_intel.py"
 python3 "$DEST/test_alerts.py"
 python3 "$DEST/test_forget.py"
+python3 "$DEST/test_connections.py"
 
 echo "Restarting www-traffic..."
 sudo systemctl restart www-traffic

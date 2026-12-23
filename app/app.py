@@ -16,6 +16,7 @@ import maxminddb
 from flask import Flask, abort, jsonify, request, send_file
 
 import alerts
+import connections
 import intel
 from classify import (
     FOLLOW_UP,
@@ -98,6 +99,9 @@ IGNORED_IPS = {"127.0.0.1", "::1", "150.136.117.66"}
 ASSET_RE = re.compile(
     r"\.(js|css|map|jpe?g|png|gif|svg|webp|ico|woff2?|ttf|mp3|m4a|wav|ogg)$", re.I
 )
+# The site's own pages ask for these in the background, to show each machine's status and the notice on
+# the KVM. Nobody opened them, so they aren't visits.
+OWN_CHECKS = {"/family-photos/?check", "/snake/?check", "/notices.txt"}
 LINE_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) (?:\S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?)?')
 # Every row is stored as these columns, in this order.
 COLUMNS = ("ts, ip, location, path, status, method, user_agent, "
@@ -268,7 +272,7 @@ def parse(line):
         return None
     fields = req.split(" ")
     path = fields[1] if len(fields) >= 2 else "(invalid request)"
-    if ASSET_RE.search(path.split("?")[0]) or path.startswith(("/www-traffic", "/whos-hacking-me")):
+    if path in OWN_CHECKS or ASSET_RE.search(path.split("?")[0]) or path.startswith(("/www-traffic", "/whos-hacking-me")):
         return None
     ts = datetime.strptime(stamp, "%d/%b/%Y:%H:%M:%S %z").astimezone(timezone.utc)
     method = fields[0][:16] if len(fields) >= 2 else ""
@@ -892,6 +896,28 @@ def charts():
             data = chart_data(db, since, (now - USERNAME_DELAY).isoformat(), now, CHART_STEPS[window])
         chart_cache[window] = (time.monotonic(), data)
     return jsonify(data)
+
+
+CONNECTIONS_CACHE_SECONDS = 5
+connections_cache = {}
+connections_lock = threading.Lock()
+
+
+@app.route("/whos-hacking-me/api/connections")
+def who_is_on():
+    """Who's on, without saying who (see connections.py). Cloudflare sets CF-Connecting-IP, the same
+    address nginx logs, so the visitor asking can be left out of the count of everyone else."""
+    with connections_lock:
+        cached = connections_cache.get("all")
+        if not cached or time.monotonic() - cached[0] >= CONNECTIONS_CACHE_SECONDS:
+            with connect() as db:
+                snap = connections.snapshot(db, datetime.now(timezone.utc).replace(microsecond=0))
+            cached = connections_cache["all"] = (time.monotonic(), snap)
+    try:
+        me = str(ipaddress.ip_address(request.headers.get("CF-Connecting-IP", "")))
+    except ValueError:
+        me = None
+    return jsonify(connections.public(cached[1], me))
 
 
 TOP_PROFILE = 5
