@@ -176,7 +176,7 @@
     return res.json();
   }
 
-  // "Logging now · last hit 11:19:30 AM": the newest visit of all, whatever the table is filtered to.
+  // "Logging now. Last hit 11:19:30 AM": the newest visit of all, whatever the table is filtered to.
   let live = false, hitId = null, hitTs = null;
   const clock = iso => {
     const d = new Date(iso), today = d.toDateString() === new Date().toDateString();
@@ -185,9 +185,9 @@
       : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
   };
   function paintStatus() {
-    const hit = hitTs ? " · Last hit " + clock(hitTs) : "";
+    const hit = hitTs ? ". Last hit " + clock(hitTs) : "";
     statusEl.textContent = !live ? "Reconnecting"
-      : "Logging now" + hit + (sort ? " · new rows paused while sorted" : "");
+      : "Logging now" + hit + (sort ? ". New rows paused while sorted" : "");
     statusEl.classList.toggle("is-off", !live);
   }
   function setLive(on) {

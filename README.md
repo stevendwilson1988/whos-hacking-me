@@ -10,8 +10,10 @@ server, with charts. It flags requests and failed SSH logins that look like hack
 | `app/app.py` | Flask app. Reads the nginx access log and `/var/log/auth.log`, stores rows in SQLite, and serves the page plus the `/api/visits`, `/api/facets` and chart APIs |
 | `app/classify.py` | Rules that decide "Hacking Me: Yes/No" |
 | `app/intel.py` | Attacker profiles: passive lookups (ASN, reverse DNS, RDAP, Shodan InternetDB, Tor exit list) run by a background thread and cached in the `ip_intel` table; served by `/api/ip/<ip>` |
-| `app/page.html`, `app/page.js` | The page and its live-updating table |
-| `app/charts.js`, `app/chart.umd.js` | Charts (Chart.js is vendored, see `chart.LICENSE.md`) |
+| `app/connections.py` | Who's on, for the cables and drive bays on the site: one entry per visitor and per attacker over 24 hours, with minutes ago and which machine. Never an IP, location or page address. Served by `/api/connections`, which leaves out the visitor asking |
+| `app/page.html`, `app/page.js` | The page and its live-updating table. The look comes from `/assets/lab.css` and the header from `/assets/strip.js`, both deployed by the home-site repo, so deploy that first |
+| `app/test_connections.py` | Tests for that, and for the site's own background checks |
+| `app/charts.js`, `app/chart.umd.js` | The bars, the chart over time and the 24 drive bays (Chart.js is vendored, see `chart.LICENSE.md`) |
 | `app/test_charts.py` | Tests. They use a throwaway database but load `app.py` from `/opt/www-traffic` |
 | `app/test_classify.py` | Tests for the rules in `classify.py`, using real paths from the log |
 | `app/alerts.py` | Email alerts: database at 80% of its cap, old visits deleted, low disk, logging stalled. Sent from Gmail via a systemd credential |
@@ -35,6 +37,11 @@ server, with charts. It flags requests and failed SSH logins that look like hack
   - `dbip-city-lite.mmdb` (the 127 MB GeoIP database from https://db-ip.com)
   - `dbip-asn-lite.mmdb` (the ASN database, from https://download.db-ip.com/free/dbip-asn-lite-YYYY-MM.mmdb.gz). Without it, profiles show the ASN as unknown
   - `/etc/www-traffic/alerts.env` and `/etc/www-traffic/smtp-password` (root-only; alert settings and the Gmail app password)
+
+## What isn't counted as a visit
+
+The site's pages ask for `/family-photos/?check`, `/snake/?check` and `/notices.txt` in the background, to show each machine's
+status and the notice on the KVM. Nobody opened those, so `parse()` skips them (`OWN_CHECKS` in `app.py`).
 
 ## Storage and alerts
 
