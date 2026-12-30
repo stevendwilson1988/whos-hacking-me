@@ -64,7 +64,7 @@ Any website can make its visitors' browsers request an address like `/.env` here
 
 - 90 days after a visit (`WHT_KEEP_VISITOR_DAYS`), its IP address becomes a random stand-in and its city and user agent are erased.
   For IPs shown publicly it's a year (`WHT_KEEP_ATTACKER_DAYS`). The row stays, so the charts don't change.
-- To erase one address on request: `sudo -u www-traffic python3 /opt/www-traffic/forget.py <ip>`, then again with `--yes`.
+- Removal requests go to the contact email in the page's fine print (`app/page.html`). To erase one address: `sudo -u www-traffic python3 /opt/www-traffic/forget.py <ip>`, then again with `--yes`.
 
 ## Attacker profiles
 
